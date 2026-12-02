@@ -12,6 +12,7 @@ import {
   setCoverageRequestPost,
   ensureReviewToken,
   markPreviewEmailed,
+  setCollabHandles,
   type TrustedSubmitter,
 } from "@/lib/db";
 import { slugify } from "@/lib/slug";
@@ -23,7 +24,7 @@ import {
   sendOtherSubmissionNotification,
   sendArticlePreviewEmail,
 } from "@/lib/email";
-import { normalizeInstagramInput, isInstagramUrl } from "@/lib/social";
+import { normalizeInstagramInput, isInstagramUrl, resolveInstagramHandles } from "@/lib/social";
 
 function thanksPath(trusted: TrustedSubmitter | null): string {
   return trusted ? `/s/${trusted.token}/thanks` : "/submit/thanks";
@@ -37,6 +38,15 @@ async function sendTrustedApproval(postId: number, trusted: TrustedSubmitter | n
   try {
     const siteUrl = (process.env.SITE_URL || "https://thisizatl.com").replace(/\/$/, "");
     const post = await getPostById(postId);
+    // Her Instagram joins the post as a collaborator, next to whoever the
+    // article's own links or the form already pointed at.
+    if (post && trusted.instagram_handle) {
+      const { instagramHandle, collaboratorHandles } = resolveInstagramHandles(post);
+      const list = [instagramHandle, ...collaboratorHandles].filter((h): h is string => !!h);
+      if (!list.includes(trusted.instagram_handle)) {
+        await setCollabHandles(postId, [...list, trusted.instagram_handle].slice(0, 4));
+      }
+    }
     const token = await ensureReviewToken(postId);
     const sent = await sendArticlePreviewEmail(
       trusted.email,

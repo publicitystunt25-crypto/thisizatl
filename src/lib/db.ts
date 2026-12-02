@@ -73,6 +73,7 @@ function ensureInit(): Promise<void> {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
       ALTER TABLE trusted_submitters ADD COLUMN IF NOT EXISTS slug TEXT;
+      ALTER TABLE trusted_submitters ADD COLUMN IF NOT EXISTS instagram_handle TEXT;
       CREATE TABLE IF NOT EXISTS app_settings (
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL,
@@ -1078,13 +1079,14 @@ export interface TrustedSubmitter {
   token: string;
   name: string;
   email: string;
+  instagram_handle: string | null;
 }
 
 export async function getTrustedSubmitter(token: string): Promise<TrustedSubmitter | null> {
   await ensureInit();
   if (!token || token.length < 16) return null;
   const res = await pool.query<TrustedSubmitter>(
-    `SELECT token, name, email FROM trusted_submitters WHERE token = $1 AND active`,
+    `SELECT token, name, email, instagram_handle FROM trusted_submitters WHERE token = $1 AND active`,
     [token]
   );
   return res.rows[0] ?? null;
@@ -1094,7 +1096,7 @@ export async function getTrustedSubmitter(token: string): Promise<TrustedSubmitt
 export async function getTrustedSubmitterBySlug(slug: string): Promise<TrustedSubmitter | null> {
   await ensureInit();
   const res = await pool.query<TrustedSubmitter>(
-    `SELECT token, name, email FROM trusted_submitters WHERE slug = $1 AND active`,
+    `SELECT token, name, email, instagram_handle FROM trusted_submitters WHERE slug = $1 AND active`,
     [slug]
   );
   return res.rows[0] ?? null;
