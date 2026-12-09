@@ -111,6 +111,54 @@ function photoProblem(entries: FormDataEntryValue[]): string | null {
   return null;
 }
 
+// A big, hard-to-miss photo box near the top of the form (it used to be a
+// small "optional" file input at the very bottom, and people skipped it).
+// Shows thumbnails of what was picked so it's clear the photos were added.
+function PhotoPicker({ error }: { error: string | null }) {
+  const [previews, setPreviews] = useState<{ name: string; url: string }[]>([]);
+
+  function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []).filter((f) => f.type.startsWith("image/"));
+    setPreviews((old) => {
+      old.forEach((p) => URL.revokeObjectURL(p.url));
+      return files.slice(0, MAX_PITCH_PHOTOS).map((f) => ({ name: f.name, url: URL.createObjectURL(f) }));
+    });
+  }
+
+  return (
+    <div className="rounded-xl border-2 border-dashed border-brand bg-brand/5 p-4">
+      <p className="text-base font-bold text-ink">Add photos of the artist or project</p>
+      <p className="mt-1 text-sm text-zinc-700">
+        These are the pictures we post your story with &mdash; press shots, cover art or flyers. Up to{" "}
+        {MAX_PITCH_PHOTOS} photos. Without one we have to use a generic stock photo.
+      </p>
+      <label className="mt-3 inline-block cursor-pointer rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark">
+        {previews.length > 0 ? "Choose different photos" : "Choose photos"}
+        <input type="file" name="photos" accept="image/*" multiple onChange={handleChange} className="sr-only" />
+      </label>
+      {previews.length > 0 && (
+        <div className="mt-3">
+          <p className="text-sm font-medium text-green-700">
+            {previews.length} photo{previews.length === 1 ? "" : "s"} added
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {previews.map((p) => (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img key={p.url} src={p.url} alt={p.name} className="h-16 w-16 rounded-lg object-cover" />
+            ))}
+          </div>
+        </div>
+      )}
+      <p className="mt-3 text-xs text-zinc-500">
+        If something goes wrong when you send, you&rsquo;ll need to choose the photos again.
+      </p>
+      {error && (
+        <p className="mt-3 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-700">{error}</p>
+      )}
+    </div>
+  );
+}
+
 function PitchButton() {
   const { pending } = useFormStatus();
   return (
@@ -258,6 +306,8 @@ function PitchFormInner({ onSendAgain }: { onSendAgain: () => void }) {
         />
       </div>
 
+      <PhotoPicker error={photoError} />
+
       <CollabFields initial={v?.collabHandles ?? []} />
 
       <div>
@@ -319,25 +369,6 @@ function PitchFormInner({ onSendAgain }: { onSendAgain: () => void }) {
           className={inputClasses}
         />
       </div>
-
-      <div>
-        <label className={labelClasses}>Photos (optional)</label>
-        <input
-          type="file"
-          name="photos"
-          accept="image/*"
-          multiple
-          className="mt-1 block w-full text-sm text-zinc-600 file:mr-3 file:rounded-full file:border-0 file:bg-brand file:px-4 file:py-2 file:text-sm file:font-medium file:text-white hover:file:bg-brand-dark"
-        />
-        <p className={hintClasses}>
-          Up to {MAX_PITCH_PHOTOS} photos &mdash; press shots, cover art or flyers. If something goes wrong when you
-          send, you&rsquo;ll need to choose the photos again.
-        </p>
-      </div>
-
-      {photoError && (
-        <p className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-700">{photoError}</p>
-      )}
 
       {state.status === "error" && (
         <p className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-700">{state.message}</p>
