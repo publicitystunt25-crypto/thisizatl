@@ -5,6 +5,8 @@ const nextConfig: NextConfig = {
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "images.pexels.com" },
+      // Photos copied from a story's source article are stored on Cloudinary.
+      { protocol: "https", hostname: "res.cloudinary.com" },
     ],
   },
   turbopack: {
