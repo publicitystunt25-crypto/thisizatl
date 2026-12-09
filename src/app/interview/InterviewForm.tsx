@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getInterviewStatus, getInterviewUploadTicket, postInterviewAction } from "./actions";
 import { MAX_INTERVIEW_BYTES, MAX_INTERVIEW_SECONDS } from "./limits";
 import CoverPreview from "@/app/clip/CoverPreview";
@@ -75,36 +75,6 @@ function uploadToCloudinary(
   });
 }
 
-// The remembered access code lives in this browser's localStorage, read through
-// useSyncExternalStore so the page renders the same on the server and then
-// switches to the saved state. Everything is wrapped in try/catch because
-// storage can be blocked (private windows); the code just gets typed again then.
-const CODE_KEY = "interview_access_code";
-const codeListeners = new Set<() => void>();
-
-function subscribeSavedCode(listener: () => void): () => void {
-  codeListeners.add(listener);
-  return () => codeListeners.delete(listener);
-}
-
-function readSavedCode(): string {
-  try {
-    return localStorage.getItem(CODE_KEY) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-function writeSavedCode(value: string | null) {
-  try {
-    if (value) localStorage.setItem(CODE_KEY, value);
-    else localStorage.removeItem(CODE_KEY);
-  } catch {
-    // storage blocked -- nothing to remember
-  }
-  codeListeners.forEach((l) => l());
-}
-
 export default function InterviewForm() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [phase, setPhase] = useState<Phase>("idle");
@@ -115,11 +85,6 @@ export default function InterviewForm() {
   const [submissionId, setSubmissionId] = useState<number | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
-  const [typedCode, setTypedCode] = useState("");
-  // The code she typed on an earlier visit, remembered on this device so she
-  // only enters it once.
-  const savedCode = useSyncExternalStore(subscribeSavedCode, readSavedCode, () => "");
-  const code = (typedCode || savedCode).trim();
   const [name, setName] = useState("");
   const [headline, setHeadline] = useState("");
   const [artist, setArtist] = useState("");
@@ -135,7 +100,7 @@ export default function InterviewForm() {
     if (phase !== "posting" || submissionId == null) return;
     let stopped = false;
     const check = async () => {
-      const res = await getInterviewStatus(code, submissionId).catch(() => null);
+      const res = await getInterviewStatus(submissionId).catch(() => null);
       if (stopped || !res || !res.ok) return;
       if (res.state === "posted") setPhase("posted");
       else if (res.state === "failed") {
@@ -148,7 +113,7 @@ export default function InterviewForm() {
       stopped = true;
       clearInterval(timer);
     };
-  }, [phase, submissionId, code]);
+  }, [phase, submissionId]);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -175,19 +140,12 @@ export default function InterviewForm() {
     try {
       setPhase("uploading");
       setProgress(0);
-      const ticket = await getInterviewUploadTicket(code);
-      if (!ticket.ok) {
-        // A remembered code that no longer works (it was changed) is forgotten, so the box comes back.
-        if (savedCode) writeSavedCode(null);
-        throw new Error(ticket.error);
-      }
-      // The code was accepted, so remember it for next time.
-      writeSavedCode(code);
+      const ticket = await getInterviewUploadTicket();
+      if (!ticket.ok) throw new Error(ticket.error);
       const publicId = await uploadToCloudinary(video, ticket, setProgress);
 
       setPhase("starting");
       const result = await postInterviewAction({
-        code,
         name,
         headline,
         caption,
@@ -268,31 +226,6 @@ export default function InterviewForm() {
         className="absolute left-[-9999px] h-0 w-0 opacity-0"
         aria-hidden="true"
       />
-
-      {savedCode ? (
-        <p className="text-xs text-zinc-500">
-          Access code saved on this device.{" "}
-          <button type="button" onClick={() => writeSavedCode(null)} className="underline">
-            Use a different code
-          </button>
-        </p>
-      ) : (
-        <div>
-          <label className={labelClasses}>Access code</label>
-          <input
-            type="text"
-            required
-            autoComplete="off"
-            value={typedCode}
-            onChange={(e) => setTypedCode(e.target.value)}
-            disabled={busy}
-            className={inputClasses}
-          />
-          <p className="mt-1 text-xs text-zinc-400">
-            The code ThisIzATL gave you. You only need to type it once on this device.
-          </p>
-        </div>
-      )}
 
       <div>
         <label className={labelClasses}>Interview video</label>

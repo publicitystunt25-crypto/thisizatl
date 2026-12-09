@@ -1,37 +1,21 @@
 "use server";
 
-import { timingSafeEqual } from "crypto";
 import { cloudinaryConfig, createUploadSignature, fetchUploadedVideo } from "@/lib/cloudinary";
-import { claimVideoSubmissionForPosting, getSetting, getVideoSubmission, insertVideoSubmission } from "@/lib/db";
+import { claimVideoSubmissionForPosting, getVideoSubmission, insertVideoSubmission } from "@/lib/db";
+import { hasInterviewAccess, unlockInterview } from "@/lib/interviewAccess";
 import { runClipPost } from "@/lib/clipPosting";
 import { extractInstagramHandle, normalizeInstagramInput } from "@/lib/social";
 import { MAX_HEADLINE_LENGTH } from "@/lib/coverLayout";
 import { CLIP_FOLDER } from "@/app/clip/limits";
-import { ACCESS_CODE_KEY, MAX_INTERVIEW_BYTES, MAX_INTERVIEW_SECONDS } from "./limits";
+import { MAX_INTERVIEW_BYTES, MAX_INTERVIEW_SECONDS } from "./limits";
 
-// This page posts straight to the ThisIzATL Instagram with no admin step, so
-// it is locked behind a code that only the correspondent has. Wrong guesses are
-// capped per hour so the code can't be brute-forced (in-memory is fine: it's a
-// single always-on server and a restart only resets the counter).
-const FAILED_LIMIT_PER_HOUR = 15;
-let failedAttempts: number[] = [];
+const NO_ACCESS = "Please enter the access code to use this page.";
 
-async function codeIsValid(code: string): Promise<boolean> {
-  const now = Date.now();
-  failedAttempts = failedAttempts.filter((t) => now - t < 60 * 60 * 1000);
-  if (failedAttempts.length >= FAILED_LIMIT_PER_HOUR) return false;
-
-  const expected = (await getSetting(ACCESS_CODE_KEY)) ?? "";
-  const given = code.trim();
-  const ok =
-    expected.length >= 6 &&
-    given.length === expected.length &&
-    timingSafeEqual(Buffer.from(expected.toLowerCase()), Buffer.from(given.toLowerCase()));
-  if (!ok) failedAttempts.push(now);
-  return ok;
+// Asks for the code and, if right, remembers this device.
+export async function unlockInterviewAction(code: string): Promise<{ ok: boolean; error?: string }> {
+  const ok = await unlockInterview(code);
+  return ok ? { ok: true } : { ok: false, error: "That access code isn’t right. Check it and try again." };
 }
-
-const BAD_CODE = "That access code isn't right. Check it and try again.";
 
 export type TicketResult =
   | { ok: true; cloudName: string; apiKey: string; timestamp: number; folder: string; signature: string }
@@ -39,8 +23,8 @@ export type TicketResult =
 
 // Same signed browser-to-Cloudinary upload the public clip page uses, so the
 // video never passes through this server's limited memory.
-export async function getInterviewUploadTicket(code: string): Promise<TicketResult> {
-  if (!(await codeIsValid(code))) return { ok: false, error: BAD_CODE };
+export async function getInterviewUploadTicket(): Promise<TicketResult> {
+  if (!(await hasInterviewAccess())) return { ok: false, error: NO_ACCESS };
   const config = cloudinaryConfig();
   if (!config) return { ok: false, error: "Video uploads aren't available right now." };
   const { timestamp, folder, signature } = createUploadSignature(config);
@@ -48,7 +32,6 @@ export async function getInterviewUploadTicket(code: string): Promise<TicketResu
 }
 
 export type PostInterviewInput = {
-  code: string;
   name: string;
   headline: string;
   caption: string;
@@ -70,7 +53,7 @@ function toHandle(raw: string): string | null {
 // than a web request may run -- so the page polls getInterviewStatus.
 export async function postInterviewAction(input: PostInterviewInput): Promise<PostInterviewResult> {
   if (input.company.trim()) return { ok: false, error: "Something went wrong. Please try again." };
-  if (!(await codeIsValid(input.code))) return { ok: false, error: BAD_CODE };
+  if (!(await hasInterviewAccess())) return { ok: false, error: NO_ACCESS };
 
   const config = cloudinaryConfig();
   if (!config) return { ok: false, error: "Video uploads aren't available right now." };
@@ -133,8 +116,8 @@ export type InterviewStatus =
   | { ok: true; state: "posting" | "posted" | "failed"; error: string | null }
   | { ok: false; error: string };
 
-export async function getInterviewStatus(code: string, id: number): Promise<InterviewStatus> {
-  if (!(await codeIsValid(code))) return { ok: false, error: BAD_CODE };
+export async function getInterviewStatus(id: number): Promise<InterviewStatus> {
+  if (!(await hasInterviewAccess())) return { ok: false, error: NO_ACCESS };
   const sub = await getVideoSubmission(id);
   if (!sub) return { ok: false, error: "Not found." };
   const state = sub.status === "posted" ? "posted" : sub.status === "failed" ? "failed" : "posting";
