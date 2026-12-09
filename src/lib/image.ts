@@ -1,5 +1,6 @@
 import sharp from "sharp";
 import { detectFocusWithVision, type VisionFocus } from "./visionFocus";
+import { cloudinaryConfig, uploadImageBuffer } from "./cloudinary";
 
 // This server runs with 512MB of RAM total (a real, confirmed ceiling --
 // several photo uploads in a row have OOM-killed the entire process, taking
@@ -69,8 +70,76 @@ export interface StockPhoto {
   height: number;
 }
 
-// Looks up a topic-matched stock photo via Pexels (free, attribution-friendly —
-// unlike scraping the source article's own photo, this carries no copyright risk).
+export interface SourcePhotoCandidate {
+  imageUrl: string;
+  pageUrl: string;
+  outlet: string;
+}
+
+const BROWSER_USER_AGENT =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
+const MAX_SOURCE_PHOTO_BYTES = 15 * 1024 * 1024;
+// Smaller than this is almost always a logo or icon, not a news photo.
+const MIN_SOURCE_PHOTO_WIDTH = 600;
+const MIN_SOURCE_PHOTO_HEIGHT = 350;
+
+// Uses the lead photo from the news article a story is based on, credited to
+// the outlet with a link to the article. The app downloads the picture itself
+// (many news sites refuse requests from cloud servers, so it sends a normal
+// browser User-Agent and the article's address as the Referer) and stores a
+// copy on Cloudinary, so the photo stays even if the news site removes it.
+// Tries each source in turn and returns the first that works, or null so the
+// caller can fall back to a stock photo.
+export async function fetchSourcePhoto(
+  candidates: SourcePhotoCandidate[]
+): Promise<StockPhoto | null> {
+  const config = cloudinaryConfig();
+  if (!config) return null;
+
+  for (const c of candidates) {
+    try {
+      const res = await fetch(c.imageUrl, {
+        headers: {
+          "User-Agent": BROWSER_USER_AGENT,
+          Referer: c.pageUrl,
+          Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+        },
+        redirect: "follow",
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!res.ok) continue;
+      if (!(res.headers.get("content-type") || "").startsWith("image/")) continue;
+      const declared = Number(res.headers.get("content-length") || 0);
+      if (declared > MAX_SOURCE_PHOTO_BYTES) continue;
+      const raw = Buffer.from(await res.arrayBuffer());
+      if (raw.length > MAX_SOURCE_PHOTO_BYTES) continue;
+
+      const meta = await sharp(raw, { limitInputPixels: 150_000_000 }).metadata();
+      if ((meta.width ?? 0) < MIN_SOURCE_PHOTO_WIDTH || (meta.height ?? 0) < MIN_SOURCE_PHOTO_HEIGHT) continue;
+
+      const out = await sharp(raw, { limitInputPixels: 150_000_000 })
+        .rotate()
+        .resize({ width: 1600, withoutEnlargement: true })
+        .jpeg({ quality: 85, mozjpeg: true })
+        .toBuffer({ resolveWithObject: true });
+
+      const uploaded = await uploadImageBuffer(config, out.data, "thisizatl/stories");
+      return {
+        url: uploaded.url,
+        credit_name: c.outlet,
+        credit_url: c.pageUrl,
+        width: out.info.width,
+        height: out.info.height,
+      };
+    } catch (err) {
+      console.error("Source photo failed, trying the next source:", err instanceof Error ? err.message : err);
+    }
+  }
+  return null;
+}
+
+// Looks up a topic-matched stock photo via Pexels (free, attribution-friendly).
+// Used when none of the source articles has a usable photo of its own.
 export async function fetchStockPhoto(
   query: string
 ): Promise<StockPhoto | null> {

@@ -3,6 +3,31 @@ import * as cheerio from "cheerio";
 export interface ExtractedArticle {
   finalUrl: string;
   text: string;
+  // The article's lead picture (its social-share image), as a full URL.
+  imageUrl: string | null;
+}
+
+// Reads the page's social-share image tag, in this order: og:image,
+// og:image:url, twitter:image, twitter:image:src. Relative addresses are
+// turned into full ones.
+function findLeadImage($: cheerio.CheerioAPI, pageUrl: string): string | null {
+  const wanted = [
+    ["property", "og:image"],
+    ["property", "og:image:url"],
+    ["name", "twitter:image"],
+    ["name", "twitter:image:src"],
+  ] as const;
+  for (const [attr, value] of wanted) {
+    const content = ($(`meta[${attr}="${value}"]`).first().attr("content") || "").trim();
+    if (!content) continue;
+    try {
+      const full = new URL(content, pageUrl);
+      if (full.protocol === "http:" || full.protocol === "https:") return full.toString();
+    } catch {
+      // not a usable address, try the next tag
+    }
+  }
+  return null;
 }
 
 const USER_AGENT =
@@ -72,6 +97,7 @@ export async function extractArticleText(
     if (!res.ok) return null;
     const html = await res.text();
     const $ = cheerio.load(html);
+    const imageUrl = findLeadImage($, res.url || url);
 
     $("script, style, nav, header, footer, aside, .ad, .advertisement").remove();
 
@@ -85,7 +111,7 @@ export async function extractArticleText(
     const text = paragraphs.join("\n\n");
     if (!text || text.length < 200) return null;
 
-    return { finalUrl: res.url || url, text: text.slice(0, 8000) };
+    return { finalUrl: res.url || url, text: text.slice(0, 8000), imageUrl };
   } catch {
     return null;
   }

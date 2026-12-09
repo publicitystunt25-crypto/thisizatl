@@ -2,7 +2,7 @@ import { fetchAtlantaMusicFeed, FeedItem } from "./rss";
 import { resolveGoogleNewsLink, extractArticleText } from "./extract";
 import { generateArticle, SourceInput } from "./generate";
 import { checkDuplicate } from "./dedup";
-import { fetchStockPhoto } from "./image";
+import { fetchStockPhoto, fetchSourcePhoto, type SourcePhotoCandidate } from "./image";
 import { shareNewPost, resolveInstagramHandles } from "./social";
 import { sendArticleLiveNotification } from "./email";
 import {
@@ -106,6 +106,7 @@ export async function runPipeline(maxClusters = 6): Promise<PipelineLogEntry[]> 
     const primary = cluster[0];
     try {
       const sources: SourceInput[] = [];
+      const photoCandidates: SourcePhotoCandidate[] = [];
       for (const item of cluster.slice(0, 3)) {
         const finalUrl = await resolveGoogleNewsLink(item.link);
         const extracted = await extractArticleText(finalUrl);
@@ -116,6 +117,13 @@ export async function runPipeline(maxClusters = 6): Promise<PipelineLogEntry[]> 
             source: item.source,
             text: extracted.text,
           });
+          if (extracted.imageUrl) {
+            photoCandidates.push({
+              imageUrl: extracted.imageUrl,
+              pageUrl: extracted.finalUrl,
+              outlet: item.source || new URL(extracted.finalUrl).hostname.replace(/^www\./, ""),
+            });
+          }
         }
         await markLinkSeen(item.link);
       }
@@ -168,7 +176,9 @@ export async function runPipeline(maxClusters = 6): Promise<PipelineLogEntry[]> 
         source: s.source,
       }));
 
-      const photo = await fetchStockPhoto(generated.image_query);
+      // The photo from the news article the story is based on, credited to the
+      // outlet; a topic-matched stock photo only if none of the sources has one.
+      const photo = (await fetchSourcePhoto(photoCandidates)) ?? (await fetchStockPhoto(generated.image_query));
       const slug = slugify(generated.title);
 
       const newId = await insertPost({
