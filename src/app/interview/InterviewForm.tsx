@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getInterviewStatus, getInterviewUploadTicket, postInterviewAction } from "./actions";
 import { MAX_INTERVIEW_BYTES, MAX_INTERVIEW_SECONDS } from "./limits";
 import CoverPreview from "@/app/clip/CoverPreview";
@@ -75,6 +75,36 @@ function uploadToCloudinary(
   });
 }
 
+// The remembered access code lives in this browser's localStorage, read through
+// useSyncExternalStore so the page renders the same on the server and then
+// switches to the saved state. Everything is wrapped in try/catch because
+// storage can be blocked (private windows); the code just gets typed again then.
+const CODE_KEY = "interview_access_code";
+const codeListeners = new Set<() => void>();
+
+function subscribeSavedCode(listener: () => void): () => void {
+  codeListeners.add(listener);
+  return () => codeListeners.delete(listener);
+}
+
+function readSavedCode(): string {
+  try {
+    return localStorage.getItem(CODE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function writeSavedCode(value: string | null) {
+  try {
+    if (value) localStorage.setItem(CODE_KEY, value);
+    else localStorage.removeItem(CODE_KEY);
+  } catch {
+    // storage blocked -- nothing to remember
+  }
+  codeListeners.forEach((l) => l());
+}
+
 export default function InterviewForm() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [phase, setPhase] = useState<Phase>("idle");
@@ -85,7 +115,11 @@ export default function InterviewForm() {
   const [submissionId, setSubmissionId] = useState<number | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
-  const [code, setCode] = useState("");
+  const [typedCode, setTypedCode] = useState("");
+  // The code she typed on an earlier visit, remembered on this device so she
+  // only enters it once.
+  const savedCode = useSyncExternalStore(subscribeSavedCode, readSavedCode, () => "");
+  const code = (typedCode || savedCode).trim();
   const [name, setName] = useState("");
   const [headline, setHeadline] = useState("");
   const [artist, setArtist] = useState("");
@@ -142,7 +176,13 @@ export default function InterviewForm() {
       setPhase("uploading");
       setProgress(0);
       const ticket = await getInterviewUploadTicket(code);
-      if (!ticket.ok) throw new Error(ticket.error);
+      if (!ticket.ok) {
+        // A remembered code that no longer works (it was changed) is forgotten, so the box comes back.
+        if (savedCode) writeSavedCode(null);
+        throw new Error(ticket.error);
+      }
+      // The code was accepted, so remember it for next time.
+      writeSavedCode(code);
       const publicId = await uploadToCloudinary(video, ticket, setProgress);
 
       setPhase("starting");
@@ -229,19 +269,30 @@ export default function InterviewForm() {
         aria-hidden="true"
       />
 
-      <div>
-        <label className={labelClasses}>Access code</label>
-        <input
-          type="text"
-          required
-          autoComplete="off"
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-          disabled={busy}
-          className={inputClasses}
-        />
-        <p className="mt-1 text-xs text-zinc-400">The code ThisIzATL gave you.</p>
-      </div>
+      {savedCode ? (
+        <p className="text-xs text-zinc-500">
+          Access code saved on this device.{" "}
+          <button type="button" onClick={() => writeSavedCode(null)} className="underline">
+            Use a different code
+          </button>
+        </p>
+      ) : (
+        <div>
+          <label className={labelClasses}>Access code</label>
+          <input
+            type="text"
+            required
+            autoComplete="off"
+            value={typedCode}
+            onChange={(e) => setTypedCode(e.target.value)}
+            disabled={busy}
+            className={inputClasses}
+          />
+          <p className="mt-1 text-xs text-zinc-400">
+            The code ThisIzATL gave you. You only need to type it once on this device.
+          </p>
+        </div>
+      )}
 
       <div>
         <label className={labelClasses}>Interview video</label>
