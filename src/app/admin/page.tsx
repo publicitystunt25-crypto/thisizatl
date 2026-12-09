@@ -358,6 +358,12 @@ export default async function AdminDashboard() {
               Video Carousel
             </Link>
             <Link
+              href="/admin/library"
+              className="rounded-full border border-zinc-300 px-4 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50"
+            >
+              IG Video Library
+            </Link>
+            <Link
               href="/admin/clips"
               className="rounded-full border border-zinc-300 px-4 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50"
             >
