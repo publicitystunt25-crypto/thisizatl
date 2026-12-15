@@ -17,7 +17,7 @@ export const MAX_PITCH_DETAILS_CHARS = 50_000;
 
 // Photos on the form: kept under the server's 75MB request limit and 512MB of
 // RAM (they're processed one at a time on the server).
-export const MAX_PITCH_PHOTOS = 5;
+export const MAX_PITCH_PHOTOS = 10;
 export const MAX_PITCH_PHOTO_BYTES = 65 * 1024 * 1024;
 
 export const REQUEST_TYPES = [

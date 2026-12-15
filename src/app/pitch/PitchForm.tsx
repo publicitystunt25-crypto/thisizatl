@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { requestCoverageAction } from "./actions";
 import {
@@ -111,18 +111,75 @@ function photoProblem(entries: FormDataEntryValue[]): string | null {
   return null;
 }
 
+// Shrinks a photo in the browser before it is sent (phone photos are often
+// 5-10MB each, which made the whole request too big). Anything that can’t be
+// redrawn (an unusual format) is sent as it was.
+async function shrinkPhoto(file: File): Promise<File> {
+  try {
+    if (file.size < 600 * 1024) return file;
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
+  } catch {
+    return file;
+  }
+}
+
 // A big, hard-to-miss photo box near the top of the form (it used to be a
 // small "optional" file input at the very bottom, and people skipped it).
-// Shows thumbnails of what was picked so it's clear the photos were added.
+// Choosing more photos ADDS to the ones already picked (a phone picker often
+// only lets you take a few at a time), and each can be removed.
 function PhotoPicker({ error }: { error: string | null }) {
-  const [previews, setPreviews] = useState<{ name: string; url: string }[]>([]);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [photos, setPhotos] = useState<{ file: File; url: string }[]>([]);
+  const [working, setWorking] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
 
-  function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(e.target.files ?? []).filter((f) => f.type.startsWith("image/"));
-    setPreviews((old) => {
-      old.forEach((p) => URL.revokeObjectURL(p.url));
-      return files.slice(0, MAX_PITCH_PHOTOS).map((f) => ({ name: f.name, url: URL.createObjectURL(f) }));
-    });
+  // The form sends whatever is in the file input, so it is kept in step with the list.
+  function syncInput(list: { file: File }[]) {
+    if (!inputRef.current) return;
+    const dt = new DataTransfer();
+    list.forEach((p) => dt.items.add(p.file));
+    inputRef.current.files = dt.files;
+  }
+
+  async function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const picked = Array.from(e.target.files ?? []).filter((f) => f.type.startsWith("image/"));
+    if (picked.length === 0) {
+      syncInput(photos);
+      return;
+    }
+    setWorking(true);
+    setNote(null);
+    const shrunk = await Promise.all(picked.map(shrinkPhoto));
+    const next = [...photos];
+    for (const file of shrunk) {
+      if (next.length >= MAX_PITCH_PHOTOS) {
+        setNote(`Only ${MAX_PITCH_PHOTOS} photos can be added -- the rest were left out.`);
+        break;
+      }
+      if (!next.some((p) => p.file.name === file.name && p.file.size === file.size)) {
+        next.push({ file, url: URL.createObjectURL(file) });
+      }
+    }
+    syncInput(next);
+    setPhotos(next);
+    setWorking(false);
+  }
+
+  function remove(url: string) {
+    const next = photos.filter((p) => p.url !== url);
+    URL.revokeObjectURL(url);
+    syncInput(next);
+    setPhotos(next);
+    setNote(null);
   }
 
   return (
@@ -133,22 +190,41 @@ function PhotoPicker({ error }: { error: string | null }) {
         {MAX_PITCH_PHOTOS} photos. Without one we have to use a generic stock photo.
       </p>
       <label className="mt-3 inline-block cursor-pointer rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark">
-        {previews.length > 0 ? "Choose different photos" : "Choose photos"}
-        <input type="file" name="photos" accept="image/*" multiple onChange={handleChange} className="sr-only" />
+        {working ? "Adding…" : photos.length > 0 ? "Add more photos" : "Choose photos"}
+        <input
+          ref={inputRef}
+          type="file"
+          name="photos"
+          accept="image/*"
+          multiple
+          onChange={handleChange}
+          className="sr-only"
+        />
       </label>
-      {previews.length > 0 && (
+      {photos.length > 0 && (
         <div className="mt-3">
           <p className="text-sm font-medium text-green-700">
-            {previews.length} photo{previews.length === 1 ? "" : "s"} added
+            {photos.length} photo{photos.length === 1 ? "" : "s"} added
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
-            {previews.map((p) => (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img key={p.url} src={p.url} alt={p.name} className="h-16 w-16 rounded-lg object-cover" />
+            {photos.map((p) => (
+              <div key={p.url} className="relative">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={p.url} alt={p.file.name} className="h-16 w-16 rounded-lg object-cover" />
+                <button
+                  type="button"
+                  onClick={() => remove(p.url)}
+                  aria-label={`Remove ${p.file.name}`}
+                  className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-ink text-xs text-white"
+                >
+                  &times;
+                </button>
+              </div>
             ))}
           </div>
         </div>
       )}
+      {note && <p className="mt-2 text-sm text-amber-700">{note}</p>}
       <p className="mt-3 text-xs text-zinc-500">
         If something goes wrong when you send, you&rsquo;ll need to choose the photos again.
       </p>
