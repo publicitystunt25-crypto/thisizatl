@@ -30,6 +30,8 @@ import {
   schedulePost,
   cancelSchedule,
   clearSchedule,
+  setCollabHandles,
+  setTagHandles,
 } from "@/lib/db";
 import { slugify } from "@/lib/slug";
 import { CATEGORIES } from "@/lib/categories";
@@ -37,6 +39,7 @@ import {
   shareNewPost,
   postToInstagramFeed,
   resolveInstagramHandles,
+  parseHandleList,
   deleteFacebookPost,
 } from "@/lib/social";
 import { generateFeedCaption } from "@/lib/generate";
@@ -194,6 +197,14 @@ export async function updatePostAction(
 
   await saveImageIfPresent(id, formData, credit);
   await saveGalleryIfPresent(id, formData);
+
+  // The edit page sends these two boxes; other callers of this action do not.
+  if (formData.has("collabs")) {
+    await setCollabHandles(id, parseHandleList(String(formData.get("collabs") || ""), 3));
+  }
+  if (formData.has("tags")) {
+    await setTagHandles(id, parseHandleList(String(formData.get("tags") || ""), 10));
+  }
 
   if (existing.status === "draft" && fields.status === "published") {
     const post = await getPostById(id);

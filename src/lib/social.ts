@@ -610,7 +610,7 @@ export function resolveInstagramHandles(post: { sources: string; collab_handles?
 
 // Turns what a person typed ("@a, b  https://instagram.com/c") into clean,
 // de-duplicated handles. Instagram allows at most 3 collaborators per post.
-export function parseHandleList(raw: string): string[] {
+export function parseHandleList(raw: string, max = 3): string[] {
   const handles: string[] = [];
   for (const token of raw.split(/[\s,;]+/).filter(Boolean)) {
     const fromUrl = /^https?:\/\//i.test(token) || /instagram\.com/i.test(token)
@@ -619,5 +619,5 @@ export function parseHandleList(raw: string): string[] {
     const handle = (fromUrl ?? token.replace(/^@/, "")).toLowerCase();
     if (/^[a-z0-9._]{1,30}$/.test(handle) && !handles.includes(handle)) handles.push(handle);
   }
-  return handles.slice(0, 3);
+  return handles.slice(0, max);
 }

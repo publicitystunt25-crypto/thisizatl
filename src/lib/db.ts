@@ -1058,6 +1058,13 @@ export async function setCollabHandles(id: number, handles: string[]): Promise<v
   await pool.query(`UPDATE posts SET collab_handles = $2 WHERE id = $1`, [id, JSON.stringify(handles)]);
 }
 
+// Accounts @mentioned at the end of the Instagram caption. Unlike collaborators
+// they are not invited as co-authors, so there is no limit of 3 and nothing to accept.
+export async function setTagHandles(id: number, handles: string[]): Promise<void> {
+  await ensureInit();
+  await pool.query(`UPDATE posts SET tag_handles = $2 WHERE id = $1`, [id, JSON.stringify(handles)]);
+}
+
 export async function getSetting(key: string): Promise<string | null> {
   await ensureInit();
   const res = await pool.query<{ value: string }>(`SELECT value FROM app_settings WHERE key = $1`, [key]);
