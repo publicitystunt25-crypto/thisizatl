@@ -142,9 +142,12 @@ const CAPTION_RULES_COMMON = `2. NEVER use the phrase "sits down with" or "sit d
 
 function captionSystemPrompt(hasHandle: boolean): string {
   const opening = hasHandle
-    ? `1. OPEN WITH THEIR HANDLE AS THEIR NAME. Refer to the artist by their Instagram @handle in place
-   of their real name throughout the caption (e.g. "Flatbush native @mo.dubb didn't grow up in
-   Atlanta..."). Do not also state their real name.`
+    ? `1. You are given one Instagram @handle. It is NOT always the person the story is about: it is often
+   their publicist, label, brand or another partner account. Use it in place of a name ONLY when the
+   handle clearly matches the name of the story’s main subject (e.g. "Flatbush native @mo.dubb didn’t
+   grow up in Atlanta..." for an artist named Mo Dubb), and then do not also state their real name.
+   Otherwise, name the people exactly as the article does and leave the handle out. Never give the
+   handle’s owner credit for anything the article says about someone else.`
     : `1. There is no Instagram handle for this story, so refer to people by name as the article does.
    Never invent or guess an @handle.`;
   return `You write Instagram captions for ThisIzATL, an Atlanta music/culture blog, for feed posts
@@ -182,7 +185,7 @@ export async function generateFeedCaption(params: {
     messages: [
       {
         role: "user",
-        content: `Article title: ${params.title}\nArtist's Instagram handle: @${params.instagramHandle}\n\nArticle body:\n${params.body}\n\nWrite the caption per your instructions.`,
+        content: `Article title: ${params.title}\nInstagram handle (may belong to a publicist or partner): ${params.instagramHandle ? `@${params.instagramHandle}` : "none"}\n\nArticle body:\n${params.body}\n\nWrite the caption per your instructions.`,
       },
     ],
   });
