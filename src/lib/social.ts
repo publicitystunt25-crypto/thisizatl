@@ -460,6 +460,33 @@ export async function postToInstagramFeed(
   return { ok: true, mediaId };
 }
 
+// A single picture to the feed, with no article behind it. Collaborators that
+// Instagram refuses are dropped one at a time so the post still goes out.
+export async function postInstagramImage(params: {
+  imageUrl: string;
+  caption: string;
+  collaborators: string[];
+}): Promise<{ mediaId: string; invited: string[] }> {
+  const igUserId = process.env.IG_BUSINESS_ACCOUNT_ID;
+  const token = await getPageToken();
+  if (!igUserId || !token) throw new Error("Instagram isn't configured on the server.");
+
+  let invited = [...new Set(params.collaborators)];
+  let result = await createFeedContainer(params.imageUrl, token, igUserId, params.caption, invited);
+  while ("error" in result && invited.length) {
+    console.error("Image post collab invite failed:", result.error);
+    const bad = extractUntaggableUsername(result.error);
+    invited = bad && invited.includes(bad) ? invited.filter((u) => u !== bad) : [];
+    result = await createFeedContainer(params.imageUrl, token, igUserId, params.caption, invited);
+  }
+  if ("error" in result) throw new Error(`Instagram feed container failed: ${result.error}`);
+
+  await waitForContainerReady(result.id, token);
+  const res = await publishContainer(igUserId, result.id, token, "image post");
+  if (!res.ok) throw new Error(`Instagram publish failed: ${res.status} ${await res.text()}`);
+  return { mediaId: ((await res.json()) as { id: string }).id, invited };
+}
+
 // Publishes several images as one swipeable Instagram post. Each image gets
 // its own hidden "carousel item" container, then one parent container ties
 // them together in order. Returns the new post's media id.
