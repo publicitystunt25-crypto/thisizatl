@@ -45,13 +45,25 @@ export async function GET(
       : null;
   const background = await cropToFocus(imgBuffer, WIDTH, HEIGHT, focus);
 
-  // A ready-made story graphic (9:16, with its own text baked in) is shown as
-  // is -- adding our headline on top would print over its own words.
+  // A ready-made story graphic (9:16, with its own text baked in) is not
+  // printed over. It is shrunk a little and sits above our "read full story"
+  // line, with a blurred copy filling the space around it.
   const srcMeta = await sharp(imgBuffer).metadata();
   const srcRatio = (srcMeta.width || 1) / (srcMeta.height || 1);
   if (Math.abs(srcRatio - WIDTH / HEIGHT) < 0.02) {
-    const plain = await sharp(background).jpeg({ quality: 92 }).toBuffer();
-    return new NextResponse(new Uint8Array(plain), {
+    const graphicHeight = 1700;
+    const graphic = await sharp(imgBuffer).resize({ height: graphicHeight }).toBuffer();
+    const graphicWidth = (await sharp(graphic).metadata()).width || WIDTH;
+    const backdrop = await sharp(background).blur(40).modulate({ brightness: 0.35 }).toBuffer();
+    const cta = `<svg width="${WIDTH}" height="${HEIGHT}" xmlns="http://www.w3.org/2000/svg"><text x="${WIDTH / 2}" y="${graphicHeight + 90}" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="44" fill="#ff7a45">Read full story on ThisIzATL.com</text></svg>`;
+    const framed = await sharp(backdrop)
+      .composite([
+        { input: graphic, top: 0, left: Math.round((WIDTH - graphicWidth) / 2) },
+        { input: Buffer.from(cta), top: 0, left: 0 },
+      ])
+      .jpeg({ quality: 92 })
+      .toBuffer();
+    return new NextResponse(new Uint8Array(framed), {
       headers: { "Content-Type": "image/jpeg", "Cache-Control": "no-store" },
     });
   }
