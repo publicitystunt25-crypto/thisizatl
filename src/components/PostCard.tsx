@@ -3,6 +3,7 @@ import Image from "next/image";
 import CategoryBadge from "./CategoryBadge";
 import type { Post } from "@/lib/db";
 import { formatDate } from "@/lib/date";
+import { stripBold } from "@/lib/boldText";
 
 export default function PostCard({ post }: { post: Post }) {
   return (
@@ -45,7 +46,7 @@ export default function PostCard({ post }: { post: Post }) {
           {post.title}
         </h3>
         <p className="mt-2 line-clamp-2 flex-1 text-sm text-zinc-600">
-          {post.body}
+          {stripBold(post.body)}
         </p>
         <p className="mt-3 text-xs text-zinc-400">
           {formatDate(post.created_at)}

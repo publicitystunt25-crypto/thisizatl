@@ -7,6 +7,7 @@ import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import CategoryBadge from "@/components/CategoryBadge";
 import PostCard from "@/components/PostCard";
+import { stripBold } from "@/lib/boldText";
 
 export const dynamic = "force-dynamic";
 
@@ -79,7 +80,7 @@ export default async function Home({
                 {featured.title}
               </h2>
               <p className="mt-2 line-clamp-2 text-sm text-zinc-600 sm:mt-3 sm:line-clamp-3 sm:text-base">
-                {featured.body}
+                {stripBold(featured.body)}
               </p>
               <p className="mt-3 text-xs text-zinc-400 sm:mt-4">
                 {formatDate(featured.created_at)}

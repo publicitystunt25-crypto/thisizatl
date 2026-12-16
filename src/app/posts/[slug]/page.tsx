@@ -7,6 +7,7 @@ import CategoryBadge from "@/components/CategoryBadge";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import ArticleLinks, { type SourceCredit } from "@/components/ArticleLinks";
+import { renderBold, stripBold } from "@/lib/boldText";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +26,7 @@ export async function generateMetadata({
   const post = await getPostBySlug(slug);
   if (!post) return {};
 
-  const description = excerpt(post.body);
+  const description = excerpt(stripBold(post.body));
   // Use the photo's real dimensions when known -- a mismatched width/height
   // hint (this used to hardcode 1200x675 for every post) makes Facebook's
   // own link-preview auto-crop guess the wrong region on any photo that
@@ -136,7 +137,7 @@ export default async function PostPage({
         )}
 
         <div className="mt-8 whitespace-pre-line text-[17px] leading-relaxed text-zinc-800">
-          {post.body}
+          {renderBold(post.body)}
         </div>
 
         {galleryImages.length > 0 && (

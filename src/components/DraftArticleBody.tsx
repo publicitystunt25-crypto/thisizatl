@@ -3,6 +3,7 @@ import { formatDateTime } from "@/lib/date";
 import CategoryBadge from "@/components/CategoryBadge";
 import ArticleLinks, { type SourceCredit } from "@/components/ArticleLinks";
 import type { Post, PostImage } from "@/lib/db";
+import { renderBold } from "@/lib/boldText";
 
 // Shared between the admin draft preview and the public shareable draft
 // link -- same rendering either way, since both exist to let someone read a
@@ -78,7 +79,7 @@ export default function DraftArticleBody({
       )}
 
       <div className="mt-8 whitespace-pre-line text-[17px] leading-relaxed text-zinc-800">
-        {post.body}
+        {renderBold(post.body)}
       </div>
 
       {galleryImages.length > 0 && (
