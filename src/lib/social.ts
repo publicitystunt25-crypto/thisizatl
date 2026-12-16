@@ -379,6 +379,20 @@ export async function postToInstagramFeed(
   ];
   const uniqueCollaborators = [...new Set(collaborators)];
 
+  // Extra photos uploaded to the article’s gallery go out as swipeable
+  // slides behind the branded cover (Instagram allows 10 slides in total).
+  const { getPostImages } = await import("@/lib/db");
+  const gallery = (await getPostImages(post.id)).slice(0, 9);
+  if (gallery.length) {
+    const stamp = Date.now();
+    const mediaId = await postInstagramCarousel({
+      imageUrls: [imageUrl, ...gallery.map((g) => `${SITE_URL}/api/feed-slide/${g.id}?t=${stamp}`)],
+      caption: post.caption,
+      collaborators: uniqueCollaborators,
+    });
+    return { ok: true, mediaId };
+  }
+
   // A single untaggable collaborator otherwise sinks the whole invite list --
   // drop just the named account and retry with the rest, repeating until it
   // succeeds or nobody's left. Only known "can't be tagged" errors are
