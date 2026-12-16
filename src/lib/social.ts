@@ -324,7 +324,7 @@ export async function postToInstagramStory(post: SocialPost): Promise<void> {
   // visible sticker) -- placed near the top, clear of the headline/CTA text
   // burned into the bottom of the image. The article’s extra @mentions get
   // stickers stacked below the first one.
-  const { getPostById, getPostImages } = await import("@/lib/db");
+  const { getPostById } = await import("@/lib/db");
   const full = await getPostById(post.id);
   let extraTags: string[] = [];
   try {
@@ -365,24 +365,6 @@ export async function postToInstagramStory(post: SocialPost): Promise<void> {
   if (!publishRes.ok) {
     const body = await publishRes.text();
     throw new Error(`Instagram story publish failed: ${publishRes.status} ${body}`);
-  }
-
-  // The article’s extra photos follow as their own Story frames. A problem
-  // with one of them must not undo the main Story that already went up.
-  try {
-    const gallery = (await getPostImages(post.id)).slice(0, 9);
-    for (const g of gallery) {
-      const frame = await createStoryContainer(`${SITE_URL}/api/story-slide/${g.id}?t=${Date.now()}`, token, igUserId);
-      if ("error" in frame) {
-        console.error("Instagram extra story frame failed:", frame.error);
-        continue;
-      }
-      await waitForContainerReady(frame.id, token);
-      const pub = await publishContainer(igUserId, frame.id, token, "story frame");
-      if (!pub.ok) console.error("Instagram extra story frame publish failed:", await pub.text());
-    }
-  } catch (err) {
-    console.error("Instagram extra story frames failed:", err);
   }
 }
 
