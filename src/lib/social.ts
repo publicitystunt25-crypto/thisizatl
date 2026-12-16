@@ -184,15 +184,15 @@ async function createStoryContainer(
   imageUrl: string,
   token: string,
   igUserId: string,
-  userTag?: { username: string; x: number; y: number }
+  userTags?: { username: string; x: number; y: number }[]
 ): Promise<{ id: string } | { error: string }> {
   const body: Record<string, unknown> = {
     image_url: imageUrl,
     media_type: "STORIES",
     access_token: token,
   };
-  if (userTag) {
-    body.user_tags = [userTag];
+  if (userTags && userTags.length > 0) {
+    body.user_tags = userTags;
   }
 
   const res = await fetch(`${GRAPH_BASE}/${igUserId}/media`, {
@@ -316,24 +316,35 @@ export async function postToInstagramStory(post: SocialPost): Promise<void> {
   if (!igUserId || !token || !post.image_url) return;
 
   // Composited server-side: original photo + headline + "read full story" CTA
-  // burned into the image, since Instagram's API doesn't support link stickers.
+  // burned into the image, since Instagram’s API doesn’t support link stickers.
   const imageUrl = `${SITE_URL}/api/story-image/${post.id}`;
 
   // x/y are required for the tag to render as a visible mention sticker on
   // the Story (omitting them attaches the tag as metadata only, with no
   // visible sticker) -- placed near the top, clear of the headline/CTA text
-  // burned into the bottom of the image.
-  const userTag = post.instagramHandle
-    ? { username: post.instagramHandle, x: 0.5, y: 0.08 }
-    : undefined;
+  // burned into the bottom of the image. The article’s extra @mentions get
+  // stickers stacked below the first one.
+  const { getPostById, getPostImages } = await import("@/lib/db");
+  const full = await getPostById(post.id);
+  let extraTags: string[] = [];
+  try {
+    extraTags = full?.tag_handles ? (JSON.parse(full.tag_handles) as string[]) : [];
+  } catch {
+    extraTags = [];
+  }
+  const handles = [...new Set([...(post.instagramHandle ? [post.instagramHandle] : []), ...extraTags])].slice(0, 5);
+  const allTags = handles.map((username, i) => ({ username, x: 0.5, y: 0.08 + i * 0.07 }));
+  const firstTag = post.instagramHandle ? allTags.slice(0, 1) : [];
 
-  let result = await createStoryContainer(imageUrl, token, igUserId, userTag);
-
-  if ("error" in result && userTag) {
-    console.error(
-      `Instagram tag failed for @${userTag.username}, retrying without tag:`,
-      result.error
-    );
+  // One untaggable account makes Meta reject the whole container, so back off
+  // from every tag, to just the main account, to none.
+  let result = await createStoryContainer(imageUrl, token, igUserId, allTags);
+  if ("error" in result && allTags.length > firstTag.length) {
+    console.error("Instagram story tags failed, retrying with the main account only:", result.error);
+    result = await createStoryContainer(imageUrl, token, igUserId, firstTag);
+  }
+  if ("error" in result && firstTag.length) {
+    console.error(`Instagram tag failed for @${firstTag[0].username}, retrying without tag:`, result.error);
     result = await createStoryContainer(imageUrl, token, igUserId);
   }
 
@@ -343,10 +354,10 @@ export async function postToInstagramStory(post: SocialPost): Promise<void> {
 
   const { id: creationId } = result;
 
-  // Instagram needs a moment to fetch/process the container's image before
-  // it's publishable -- publishing immediately after creation intermittently
+  // Instagram needs a moment to fetch/process the container’s image before
+  // it’s publishable -- publishing immediately after creation intermittently
   // fails with "Media ID is not available... not ready for publishing".
-  // Poll status_code until it's FINISHED (or ERROR/timeout) before publishing.
+  // Poll status_code until it’s FINISHED (or ERROR/timeout) before publishing.
   await waitForContainerReady(creationId, token);
 
   const publishRes = await publishContainer(igUserId, creationId, token, "story");
@@ -354,6 +365,24 @@ export async function postToInstagramStory(post: SocialPost): Promise<void> {
   if (!publishRes.ok) {
     const body = await publishRes.text();
     throw new Error(`Instagram story publish failed: ${publishRes.status} ${body}`);
+  }
+
+  // The article’s extra photos follow as their own Story frames. A problem
+  // with one of them must not undo the main Story that already went up.
+  try {
+    const gallery = (await getPostImages(post.id)).slice(0, 9);
+    for (const g of gallery) {
+      const frame = await createStoryContainer(`${SITE_URL}/api/story-slide/${g.id}?t=${Date.now()}`, token, igUserId);
+      if ("error" in frame) {
+        console.error("Instagram extra story frame failed:", frame.error);
+        continue;
+      }
+      await waitForContainerReady(frame.id, token);
+      const pub = await publishContainer(igUserId, frame.id, token, "story frame");
+      if (!pub.ok) console.error("Instagram extra story frame publish failed:", await pub.text());
+    }
+  } catch (err) {
+    console.error("Instagram extra story frames failed:", err);
   }
 }
 

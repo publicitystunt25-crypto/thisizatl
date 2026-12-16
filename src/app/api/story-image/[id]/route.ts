@@ -45,6 +45,17 @@ export async function GET(
       : null;
   const background = await cropToFocus(imgBuffer, WIDTH, HEIGHT, focus);
 
+  // A ready-made story graphic (9:16, with its own text baked in) is shown as
+  // is -- adding our headline on top would print over its own words.
+  const srcMeta = await sharp(imgBuffer).metadata();
+  const srcRatio = (srcMeta.width || 1) / (srcMeta.height || 1);
+  if (Math.abs(srcRatio - WIDTH / HEIGHT) < 0.02) {
+    const plain = await sharp(background).jpeg({ quality: 92 }).toBuffer();
+    return new NextResponse(new Uint8Array(plain), {
+      headers: { "Content-Type": "image/jpeg", "Cache-Control": "no-store" },
+    });
+  }
+
   const headlineLines = wrapText(headline, 21, 5);
   const lineHeight = 82;
   const gradientHeight = 200 + headlineLines.length * lineHeight;
