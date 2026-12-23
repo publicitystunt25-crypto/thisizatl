@@ -525,13 +525,23 @@ export async function postInstagramCarousel(params: {
     caption: params.caption,
   };
   const collaborators = [...new Set(params.collaborators ?? [])];
+  // One untaggable account must not sink the whole invite list: when Meta
+  // names the bad username, drop only that one and retry with the rest (same
+  // as single-photo posts). Any other failure drops every collaborator.
+  let remaining = collaborators;
   let creationId: string;
-  try {
-    creationId = await post(collaborators.length ? { ...parentBody, collaborators } : parentBody);
-  } catch (err) {
-    if (!collaborators.length) throw err;
-    console.error(`Carousel collaborator invite failed for [${collaborators.join(", ")}], retrying without:`, err);
-    creationId = await post(parentBody);
+  for (;;) {
+    try {
+      creationId = await post(remaining.length ? { ...parentBody, collaborators: remaining } : parentBody);
+      break;
+    } catch (err) {
+      if (!remaining.length) throw err;
+      const msg = err instanceof Error ? err.message : String(err);
+      const brace = msg.indexOf("{");
+      const bad = brace >= 0 ? extractUntaggableUsername(msg.slice(brace)) : null;
+      console.error(`Carousel collaborator invite failed for [${remaining.join(", ")}], retrying:`, err);
+      remaining = bad && remaining.includes(bad) ? remaining.filter((u) => u !== bad) : [];
+    }
   }
   await waitForContainerReady(creationId, token);
 
