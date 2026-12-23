@@ -162,7 +162,13 @@ export async function requestChangesAction(token: string, formData: FormData): P
         auto = "updated";
         extra = `\n\nWhat I changed: ${result.summary}`;
       } else {
-        extra = `${result.summary ? `\n\nAlready done: ${result.summary}` : ""}\n\nNot done: ${result.reason}`;
+        // Whenever anything was changed they get the updated-article email, even
+        // if part of their note couldn't be done -- a person finishes that part.
+        if (result.summary) {
+          await scheduleRevisionEmail(post.id);
+          auto = "updated";
+        }
+        extra = `${result.summary ? `\n\nAlready done: ${result.summary}` : ""}\n\nNot done: ${result.reason}${result.summary ? "\n\nThey'll still get the updated-article email for what was done." : ""}`;
       }
     } catch (err) {
       console.error("Auto-applying review changes failed:", err);
