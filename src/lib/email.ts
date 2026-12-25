@@ -4,6 +4,26 @@ import type { ProfileSubmission } from "./profile";
 // thisizatl.com is verified on Resend, so this can send to any inbox.
 const FROM_ADDRESS = "ThisIzATL <info@thisizatl.com>";
 
+function escHtml(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+// The HTML half of the review emails. These used to be plain text with a bare
+// link, which spam filters read as phishing; a normal formatted message with a
+// labeled button and a footer that says who we are is trusted far more.
+function reviewEmailHtml(p: { artistName: string; intro: string; title: string; reviewUrl: string }): string {
+  return `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#111;max-width:560px">
+<p>Hey ${escHtml(p.artistName)},</p>
+<p>${escHtml(p.intro)}</p>
+<p style="font-size:18px;margin:20px 0"><strong>&ldquo;${escHtml(p.title)}&rdquo;</strong></p>
+<p><a href="${escHtml(p.reviewUrl)}" style="display:inline-block;background:#ea5a0c;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 24px;border-radius:6px">Review your article</a></p>
+<p>From there you can approve it, request changes, publish it right away, or pick when it goes live. Nothing is published until you approve it. This link is just for you, so please don&rsquo;t share it.</p>
+<p>Questions? Just reply to this email.</p>
+<p>-- The ThisIzATL team</p>
+<hr style="border:none;border-top:1px solid #ddd;margin:24px 0 12px">
+<p style="font-size:13px;color:#666">ThisIzATL &middot; Atlanta music and culture &middot; <a href="https://thisizatl.com" style="color:#666">thisizatl.com</a> &middot; <a href="https://www.instagram.com/thisizatl/" style="color:#666">@thisizatl</a></p></div>`;
+}
+
 export async function sendSubmissionNotification(
   submission: ArtistSubmission,
   postId: number,
@@ -169,14 +189,19 @@ export async function sendArticlePreviewEmail(
 
   const text = `Hey ${artistName},
 
-Your feature is ready. Please click the link to review, approve or request changes to your article:
+ThisIzATL has written an article for you, and it is ready for your review:
 
 "${title}"
-${reviewUrl}
 
-Nothing goes live until you approve it -- you can publish it right away or pick when it goes live. Please keep this link to yourself.
+Review your article: ${reviewUrl}
 
--- ThisIzATL`;
+From there you can approve it, request changes, publish it right away, or pick when it goes live. Nothing is published until you approve it. This link is just for you, so please do not share it.
+
+Questions? Just reply to this email.
+
+-- The ThisIzATL team
+thisizatl.com | instagram.com/thisizatl`;
+  const html = reviewEmailHtml({ artistName, intro: "ThisIzATL has written an article for you, and it is ready for your review:", title, reviewUrl });
 
   const replyTo = process.env.SUBMISSION_NOTIFY_EMAIL;
   const res = await fetch("https://api.resend.com/emails", {
@@ -191,6 +216,7 @@ Nothing goes live until you approve it -- you can publish it right away or pick 
       ...(replyTo ? { reply_to: replyTo } : {}),
       subject: `Your ThisIzATL feature is ready to review: ${title}`,
       text,
+      html,
     }),
   });
 
@@ -214,14 +240,19 @@ export async function sendArticleUpdatedEmail(
 
   const text = `Hey ${artistName},
 
-We made the changes you asked for. Please click the link to review, approve or request more changes to your article:
+We made the changes you asked for on your ThisIzATL article, and the updated version is ready for your review:
 
 "${title}"
-${reviewUrl}
 
-Nothing goes live until you approve it -- you can publish it right away or pick when it goes live. Please keep this link to yourself.
+Review your article: ${reviewUrl}
 
--- ThisIzATL`;
+From there you can approve it, request more changes, publish it right away, or pick when it goes live. Nothing is published until you approve it. This link is just for you, so please do not share it.
+
+Questions? Just reply to this email.
+
+-- The ThisIzATL team
+thisizatl.com | instagram.com/thisizatl`;
+  const html = reviewEmailHtml({ artistName, intro: "We made the changes you asked for on your ThisIzATL article, and the updated version is ready for your review:", title, reviewUrl });
 
   const replyTo = process.env.SUBMISSION_NOTIFY_EMAIL;
   const res = await fetch("https://api.resend.com/emails", {
@@ -231,8 +262,9 @@ Nothing goes live until you approve it -- you can publish it right away or pick 
       from: FROM_ADDRESS,
       to,
       ...(replyTo ? { reply_to: replyTo } : {}),
-      subject: "Your article has been updated",
+      subject: `Your ThisIzATL article has been updated: ${title}`,
       text,
+      html,
     }),
   });
   if (!res.ok) {

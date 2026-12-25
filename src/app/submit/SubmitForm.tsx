@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { submitArtistAction, submitOtherAction, submitTrustedArtistAction, submitTrustedOtherAction } from "./actions";
+import { submitArtistAction, submitOtherAction, submitTrustedArtistAction, submitTrustedOtherAction, submitPromoArtistAction, submitPromoOtherAction } from "./actions";
 import SubmitButton from "./SubmitButton";
 import { useFormDraft, ARTIST_DRAFT_KEY, OTHER_DRAFT_KEY } from "./formDraft";
 
@@ -157,7 +157,7 @@ function FollowAndEmailFields({ trustedToken }: { trustedToken?: string }) {
   );
 }
 
-function ArtistFields({ trustedToken }: { trustedToken?: string }) {
+function ArtistFields({ trustedToken, promo }: { trustedToken?: string; promo?: boolean }) {
   const [photoError, setPhotoError] = useState<string | null>(null);
   const formRef = useFormDraft(ARTIST_DRAFT_KEY);
 
@@ -174,7 +174,7 @@ function ArtistFields({ trustedToken }: { trustedToken?: string }) {
   return (
     <form
       ref={formRef}
-      action={trustedToken ? submitTrustedArtistAction.bind(null, trustedToken) : submitArtistAction}
+      action={trustedToken ? submitTrustedArtistAction.bind(null, trustedToken) : promo ? submitPromoArtistAction : submitArtistAction}
       onSubmit={handleSubmit}
       encType="multipart/form-data"
       className="mt-8 space-y-5"
@@ -288,7 +288,7 @@ function ArtistFields({ trustedToken }: { trustedToken?: string }) {
   );
 }
 
-function OtherFields({ trustedToken }: { trustedToken?: string }) {
+function OtherFields({ trustedToken, promo }: { trustedToken?: string; promo?: boolean }) {
   const [photoError, setPhotoError] = useState<string | null>(null);
   const formRef = useFormDraft(OTHER_DRAFT_KEY);
 
@@ -305,7 +305,7 @@ function OtherFields({ trustedToken }: { trustedToken?: string }) {
   return (
     <form
       ref={formRef}
-      action={trustedToken ? submitTrustedOtherAction.bind(null, trustedToken) : submitOtherAction}
+      action={trustedToken ? submitTrustedOtherAction.bind(null, trustedToken) : promo ? submitPromoOtherAction : submitOtherAction}
       onSubmit={handleSubmit}
       encType="multipart/form-data"
       className="mt-8 space-y-5"
@@ -417,7 +417,7 @@ function OtherFields({ trustedToken }: { trustedToken?: string }) {
   );
 }
 
-export default function SubmitForm({ trustedToken }: { trustedToken?: string } = {}) {
+export default function SubmitForm({ trustedToken, promo }: { trustedToken?: string; promo?: boolean } = {}) {
   const [type, setType] = useState<"artist" | "other" | null>(null);
 
   return (
@@ -446,8 +446,8 @@ export default function SubmitForm({ trustedToken }: { trustedToken?: string } =
         </div>
       </div>
 
-      {type === "artist" && <ArtistFields trustedToken={trustedToken} />}
-      {type === "other" && <OtherFields trustedToken={trustedToken} />}
+      {type === "artist" && <ArtistFields trustedToken={trustedToken} promo={promo} />}
+      {type === "other" && <OtherFields trustedToken={trustedToken} promo={promo} />}
     </div>
   );
 }

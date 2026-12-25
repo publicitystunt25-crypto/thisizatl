@@ -63,6 +63,7 @@ function ensureInit(): Promise<void> {
       ALTER TABLE posts ADD COLUMN IF NOT EXISTS review_responded_at TIMESTAMPTZ;
       ALTER TABLE posts ADD COLUMN IF NOT EXISTS revision_send_at TIMESTAMPTZ;
       ALTER TABLE posts ADD COLUMN IF NOT EXISTS hold_after_approval BOOLEAN NOT NULL DEFAULT false;
+      ALTER TABLE posts ADD COLUMN IF NOT EXISTS promo TEXT;
       ALTER TABLE posts ADD COLUMN IF NOT EXISTS collab_handles TEXT;
       CREATE TABLE IF NOT EXISTS trusted_submitters (
         id SERIAL PRIMARY KEY,
@@ -939,6 +940,19 @@ export async function getPostById(id: number): Promise<Post | undefined> {
     [id]
   );
   return res.rows[0];
+}
+
+// Marks a post as part of a promotion (the free write-up blast) and says which
+// place in line it holds. Promo posts also wait for the newsroom after the
+// submitter approves, so a stranger's approval never publishes by itself.
+export async function claimPromoSlot(id: number, promo: string): Promise<number> {
+  await ensureInit();
+  await pool.query(`UPDATE posts SET promo = $2, hold_after_approval = true WHERE id = $1`, [id, promo]);
+  const res = await pool.query<{ n: string }>(
+    `SELECT count(*) AS n FROM posts WHERE promo = $1 AND id <= $2`,
+    [promo, id]
+  );
+  return Number(res.rows[0].n);
 }
 
 // Sending the review link (again) puts the post back to "awaiting" and clears

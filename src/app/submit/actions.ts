@@ -12,6 +12,7 @@ import {
   setCoverageRequestPost,
   ensureReviewToken,
   markPreviewEmailed,
+  claimPromoSlot,
   setCollabHandles,
   type TrustedSubmitter,
 } from "@/lib/db";
@@ -26,8 +27,36 @@ import {
 } from "@/lib/email";
 import { normalizeInstagramInput, isInstagramUrl, resolveInstagramHandles } from "@/lib/social";
 
-function thanksPath(trusted: TrustedSubmitter | null): string {
+// The Christmas free write-up blast: the first FREE_SPOTS submissions through
+// /free, until the end of Dec 31, get the approval email sent to themselves
+// straight away instead of waiting in the admin.
+const FREE_PROMO = "xmas2026";
+const FREE_SPOTS = 10;
+const FREE_ENDS_AT = new Date("2027-01-01T05:00:00Z"); // end of Dec 31, New York time
+
+function thanksPath(trusted: TrustedSubmitter | null, promo = false): string {
+  if (promo) return "/free/thanks";
   return trusted ? `/s/${trusted.token}/thanks` : "/submit/thanks";
+}
+
+async function sendPromoApproval(postId: number, email: string, artistName: string): Promise<void> {
+  if (new Date() >= FREE_ENDS_AT) return;
+  try {
+    const place = await claimPromoSlot(postId, FREE_PROMO);
+    if (place > FREE_SPOTS) return; // spots are gone, so this one is reviewed the normal way
+    const siteUrl = (process.env.SITE_URL || "https://thisizatl.com").replace(/\/$/, "");
+    const post = await getPostById(postId);
+    const token = await ensureReviewToken(postId);
+    const sent = await sendArticlePreviewEmail(
+      email,
+      artistName.split(" ")[0] || "there",
+      post?.title ?? "Your article",
+      `${siteUrl}/review/${token}`
+    );
+    if (sent) await markPreviewEmailed(postId);
+  } catch (err) {
+    console.error("Free write-up approval email failed:", err);
+  }
 }
 
 // For a trusted submitter's private link the approval email goes straight to
@@ -148,7 +177,7 @@ async function saveSubmissionPhotos(postId: number, photos: File[], credit: stri
   }
 }
 
-async function artistCore(formData: FormData, trusted: TrustedSubmitter | null): Promise<void> {
+async function artistCore(formData: FormData, trusted: TrustedSubmitter | null, promo = false): Promise<void> {
   // Honeypot: real visitors never see or fill this field (hidden via CSS),
   // so anything in it means an automated bot filled out every input blindly.
   if (String(formData.get("company") || "").trim()) {
@@ -229,6 +258,7 @@ async function artistCore(formData: FormData, trusted: TrustedSubmitter | null):
 
   await saveSubmissionPhotos(id, photos, submission.artistName);
   await sendTrustedApproval(id, trusted);
+  if (promo) await sendPromoApproval(id, submitterEmail, submission.artistName);
   await logTrustedRequest(id, trusted, submission.artistName, submission.instagramUrl, "Artist spotlight");
 
   try {
@@ -237,10 +267,10 @@ async function artistCore(formData: FormData, trusted: TrustedSubmitter | null):
     console.error("Submission notification email failed:", err);
   }
 
-  redirect(thanksPath(trusted));
+  redirect(thanksPath(trusted, promo));
 }
 
-async function otherCore(formData: FormData, trusted: TrustedSubmitter | null): Promise<void> {
+async function otherCore(formData: FormData, trusted: TrustedSubmitter | null, promo = false): Promise<void> {
   // Honeypot: real visitors never see or fill this field (hidden via CSS),
   // so anything in it means an automated bot filled out every input blindly.
   if (String(formData.get("company") || "").trim()) {
@@ -317,6 +347,7 @@ async function otherCore(formData: FormData, trusted: TrustedSubmitter | null): 
 
   await saveSubmissionPhotos(id, photos, submission.name);
   await sendTrustedApproval(id, trusted);
+  if (promo) await sendPromoApproval(id, submitterEmail, submission.name);
   await logTrustedRequest(id, trusted, submission.name, submission.instagramUrl, "Website feature");
 
   try {
@@ -325,7 +356,7 @@ async function otherCore(formData: FormData, trusted: TrustedSubmitter | null): 
     console.error("Submission notification email failed:", err);
   }
 
-  redirect(thanksPath(trusted));
+  redirect(thanksPath(trusted, promo));
 }
 
 export async function submitArtistAction(formData: FormData): Promise<void> {
@@ -348,4 +379,14 @@ export async function submitTrustedOtherAction(token: string, formData: FormData
   const trusted = await getTrustedSubmitter(token);
   if (!trusted) throw new Error("This submit link isn't valid");
   return otherCore(formData, trusted);
+}
+
+// The /free page's versions: same as the public form, plus the automatic
+// approval email while spots last.
+export async function submitPromoArtistAction(formData: FormData): Promise<void> {
+  return artistCore(formData, null, true);
+}
+
+export async function submitPromoOtherAction(formData: FormData): Promise<void> {
+  return otherCore(formData, null, true);
 }
