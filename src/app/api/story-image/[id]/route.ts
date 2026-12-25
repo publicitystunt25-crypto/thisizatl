@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import sharp from "sharp";
 import { getPostById } from "@/lib/db";
-import { cropToFocus } from "@/lib/crop";
+import { cropToFocus, fitWholePhoto, coverCropLosesTooMuch } from "@/lib/crop";
 import { escapeXml, wrapText } from "@/lib/textOverlay";
 
 const WIDTH = 1080;
@@ -43,7 +43,15 @@ export async function GET(
     post.focus_x != null && post.focus_y != null
       ? { x: post.focus_x, y: post.focus_y }
       : null;
-  const background = await cropToFocus(imgBuffer, WIDTH, HEIGHT, focus);
+  // A wide photo with no detected face (a group shot, a graphic) would lose most of its width in a
+  // portrait cover crop -- people cut in half, a flyer's text chopped off -- so it is shown whole,
+  // centered over a blurred copy of itself, the same way the feed image handles tall photos.
+  const probe = await sharp(imgBuffer).metadata();
+  const showWhole =
+    !focus && coverCropLosesTooMuch(probe.width || WIDTH, probe.height || HEIGHT, WIDTH, HEIGHT);
+  const background = showWhole
+    ? await fitWholePhoto(imgBuffer, WIDTH, HEIGHT)
+    : await cropToFocus(imgBuffer, WIDTH, HEIGHT, focus);
 
   // A ready-made story graphic (9:16, with its own text baked in) is not
   // printed over. It is shrunk a little and sits above our "read full story"
