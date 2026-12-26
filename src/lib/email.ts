@@ -303,7 +303,7 @@ export async function sendReviewResponseNotification(r: {
         ? `\nTheir message:\n${r.detail}\n\nI already made these edits to the draft. They'll get an "Your article has been updated" email with a fresh review link in about 10 minutes. Check the draft in the admin if you'd like to look it over first.`
         : `\nTheir message:\n${r.detail}\n\nI couldn't apply all of this automatically, so nothing was emailed to them. Make the edits in the admin, then use "Send for approval" to email them a fresh review request.`
       : r.outcome === "approved"
-        ? `\n${r.detail}\n\nYou asked me not to post this one -- it is still a draft and nothing has gone out. Publish or schedule it from the admin when you are ready.`
+        ? `\n${r.detail}\n\nThis one is set to wait for you after approval -- it is still a draft and nothing has gone out. Publish or schedule it from the admin when you are ready.`
       : r.outcome === "scheduled"
         ? `\n${r.detail?.split("\n").slice(1).join("\n") ?? ""}\n\nScheduled posts are published by the next scheduled run after that time, so it can go live a few hours later.`
         : `\n${r.detail ?? ""}\n\nIt's been posted to the site, the Facebook Page and the Instagram story. The IG feed post is still yours to send; it will invite the accounts above.`;

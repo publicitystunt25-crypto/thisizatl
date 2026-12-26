@@ -943,11 +943,11 @@ export async function getPostById(id: number): Promise<Post | undefined> {
 }
 
 // Marks a post as part of a promotion (the free write-up blast) and says which
-// place in line it holds. Promo posts also wait for the newsroom after the
-// submitter approves, so a stranger's approval never publishes by itself.
+// place in line it holds. Once the submitter approves, a promo post goes live
+// at the time they chose, like any other submission.
 export async function claimPromoSlot(id: number, promo: string): Promise<number> {
   await ensureInit();
-  await pool.query(`UPDATE posts SET promo = $2, hold_after_approval = true WHERE id = $1`, [id, promo]);
+  await pool.query(`UPDATE posts SET promo = $2 WHERE id = $1`, [id, promo]);
   const res = await pool.query<{ n: string }>(
     `SELECT count(*) AS n FROM posts WHERE promo = $1 AND id <= $2`,
     [promo, id]
