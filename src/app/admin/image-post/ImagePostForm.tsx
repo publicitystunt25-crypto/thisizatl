@@ -10,8 +10,8 @@ export default function ImagePostForm() {
   return (
     <form action={action} className="mt-6 space-y-4">
       <label className="block text-sm font-medium text-ink">
-        Picture
-        <input type="file" name="image" accept="image/*" required className={field} />
+        Picture (choose 2 to 10 for a swipe post, shown in the order picked)
+        <input type="file" name="image" accept="image/*" multiple required className={field} />
       </label>
       <label className="block text-sm font-medium text-ink">
         Caption
