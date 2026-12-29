@@ -102,6 +102,9 @@ export async function requestCoverageAction(
   }
 
   const photos = formData.getAll("photos").filter((f): f is File => f instanceof File && f.size > 0);
+  if (photos.length === 0) {
+    return fail("Please add at least one photo of the artist or project.");
+  }
   if (photos.length > MAX_PITCH_PHOTOS) {
     return fail(`Please attach no more than ${MAX_PITCH_PHOTOS} photos. Photos have to be chosen again after this message.`);
   }

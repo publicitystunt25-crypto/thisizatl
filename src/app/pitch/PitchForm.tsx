@@ -184,10 +184,10 @@ function PhotoPicker({ error }: { error: string | null }) {
 
   return (
     <div className="rounded-xl border-2 border-dashed border-brand bg-brand/5 p-4">
-      <p className="text-base font-bold text-ink">Add photos of the artist or project</p>
+      <p className="text-base font-bold text-ink">Add photos of the artist or project (required)</p>
       <p className="mt-1 text-sm text-zinc-700">
         These are the pictures we post your story with &mdash; press shots, cover art or flyers. Up to{" "}
-        {MAX_PITCH_PHOTOS} photos. Without one we have to use a generic stock photo.
+        {MAX_PITCH_PHOTOS} photos. We need at least one.
       </p>
       <label className="mt-3 inline-block cursor-pointer rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark">
         {working ? "Adding…" : photos.length > 0 ? "Add more photos" : "Choose photos"}
@@ -260,10 +260,14 @@ function PitchFormInner({ onSendAgain }: { onSendAgain: () => void }) {
   const [photoError, setPhotoError] = useState<string | null>(null);
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
-    const problem = photoProblem(new FormData(e.currentTarget).getAll("photos"));
+    const chosen = new FormData(e.currentTarget).getAll("photos");
+    const problem = chosen.some((f) => f instanceof File && f.size > 0)
+      ? photoProblem(chosen)
+      : "Please add at least one photo of the artist or project.";
     if (problem) {
       e.preventDefault();
       setPhotoError(problem);
+      e.currentTarget.querySelector('input[name="photos"]')?.closest("div")?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
     setPhotoError(null);
