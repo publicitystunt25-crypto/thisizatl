@@ -64,6 +64,11 @@ function PostRow({
               Scheduled for {formatDateTime(post.scheduled_for)}
             </span>
           )}
+          {post.status === "published" && post.ig_feed_shared && (
+            <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-700">
+              Already posted
+            </span>
+          )}
           {post.status === "published" && !post.social_shared && (
             <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700">
               Didn&rsquo;t share to FB/IG
