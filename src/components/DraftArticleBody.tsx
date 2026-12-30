@@ -67,8 +67,8 @@ export default function DraftArticleBody({
                 </a>
               ) : (
                 post.image_credit_name
-              )}{" "}
-              via Pexels
+              )}
+              {post.image_credit_url?.includes("pexels.com") ? " via Pexels" : ""}
             </p>
           ) : (
             post.image_credit && (
