@@ -14,7 +14,14 @@ const LABEL: Record<LinkJob["status"], string> = {
   removed: "Removed",
 };
 
-export default function JobCard({ job }: { job: LinkJob }) {
+const ADMIN = {
+  post: postLinkAction,
+  remake: remakeLinkAction,
+  remove: removeLinkAction,
+  saveCaption: saveCaptionAction,
+};
+
+export default function JobCard({ job, actions = ADMIN }: { job: LinkJob; actions?: typeof ADMIN }) {
   const [caption, setCaption] = useState(job.caption ?? "");
   const [headline, setHeadline] = useState(job.headline ?? "");
   const [error, setError] = useState("");
@@ -57,7 +64,7 @@ export default function JobCard({ job }: { job: LinkJob }) {
             disabled={pending || !headline.trim() || headline.trim() === job.headline}
             onClick={() =>
               start(async () => {
-                const result = await remakeLinkAction(job.id, headline, caption);
+                const result = await actions.remake(job.id, headline, caption);
                 if (!result.ok) setError(result.error);
               })
             }
@@ -79,7 +86,7 @@ export default function JobCard({ job }: { job: LinkJob }) {
             disabled={pending || !caption.trim() || caption === saved}
             onClick={() =>
               start(async () => {
-                const result = await saveCaptionAction(job.id, caption);
+                const result = await actions.saveCaption(job.id, caption);
                 if (result.ok) {
                   setSaved(caption);
                   setPreview(true);
@@ -121,7 +128,7 @@ export default function JobCard({ job }: { job: LinkJob }) {
             onClick={() => {
               if (!window.confirm("Post this to Instagram now?")) return;
               start(async () => {
-                const result = await postLinkAction(job.id, caption);
+                const result = await actions.post(job.id, caption);
                 if (!result.ok) setError(result.error);
               });
             }}
@@ -134,10 +141,16 @@ export default function JobCard({ job }: { job: LinkJob }) {
           <button
             type="button"
             disabled={pending}
-            onClick={() => start(() => removeLinkAction(job.id))}
+            onClick={() => {
+              const sure =
+                job.status === "posted"
+                  ? "Delete this from the list? It stays on Instagram."
+                  : "Delete this video?";
+              if (window.confirm(sure)) start(() => actions.remove(job.id));
+            }}
             className="text-sm font-medium text-red-600"
           >
-            Remove
+            Delete
           </button>
         )}
       </div>

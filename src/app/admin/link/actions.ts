@@ -2,8 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
-import { addLinkJob, claimLinkJobForPosting, finishLinkJob, remakeLinkJob, removeLinkJob, parseLinkInput, saveLinkCaption } from "@/lib/linkJobs";
-import { postReel } from "@/lib/reels";
+import { addLinkJob, remakeLinkJob, removeLinkJob, parseLinkInput, saveLinkCaption } from "@/lib/linkJobs";
+import { startLinkPost } from "@/lib/linkPost";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -16,20 +16,11 @@ export async function addLinkAction(urlRaw: string, caption: string, headline: s
   return { ok: true };
 }
 
-// Returns right away: Instagram can take minutes to process a video.
 export async function postLinkAction(id: number, captionRaw: string): Promise<ActionResult> {
   await requireAdmin();
   const caption = captionRaw.trim().slice(0, 2200);
   if (!caption) return { ok: false, error: "Add a caption first." };
-  const job = await claimLinkJobForPosting(id, caption);
-  if (!job?.video_url) return { ok: false, error: "This one is already posting or posted." };
-
-  void postReel({ videoUrl: job.video_url, coverUrl: job.cover_url ?? undefined, caption, collaborators: [] })
-    .then((mediaId) => finishLinkJob(id, { mediaId }))
-    .catch((err) => {
-      console.error("Link post failed:", err);
-      return finishLinkJob(id, { error: err instanceof Error ? err.message : String(err) });
-    });
+  if (!(await startLinkPost(id, caption))) return { ok: false, error: "This one is already posting or posted." };
   revalidatePath("/admin/link");
   return { ok: true };
 }

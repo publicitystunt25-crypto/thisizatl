@@ -1,19 +1,13 @@
 import { listLinkJobs } from "@/lib/linkJobs";
 import LinkForm from "../admin/link/LinkForm";
-import { addAction, signInAction } from "./actions";
+import JobCard from "../admin/link/JobCard";
+import { addAction, deleteAction, postAction, remakeAction, saveAction, signInAction } from "./actions";
 import { NAME, isSignedIn } from "./session";
 
 export const dynamic = "force-dynamic";
 export const metadata = { robots: { index: false, follow: false } };
 
-const LABEL: Record<string, string> = {
-  queued: "Waiting…",
-  working: "Making the video… (a few minutes)",
-  ready: "Ready. Waiting to be posted.",
-  posting: "Posting…",
-  posted: "Posted to Instagram",
-  failed: "Didn't work",
-};
+const ACTIONS = { post: postAction, remake: remakeAction, remove: deleteAction, saveCaption: saveAction };
 
 const input = "w-full rounded-lg border border-zinc-300 px-3 py-2 text-base focus:border-brand focus:outline-none";
 
@@ -43,25 +37,7 @@ export default async function FrancoisPage({ searchParams }: { searchParams: Pro
       <h1 className="font-display text-lg font-bold text-ink">Add a link</h1>
       <LinkForm refresh={busy} add={addAction} />
       {jobs.map((job) => (
-        <div key={job.id} className="space-y-3 rounded-xl border border-zinc-200 bg-white p-4">
-          <p className="font-medium text-ink">{LABEL[job.status]}</p>
-          {job.headline && <p className="text-sm font-semibold text-zinc-800">{job.headline}</p>}
-          <p className="truncate text-xs text-zinc-500">{job.url}</p>
-          {job.error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{job.error}</p>}
-          {job.video_url && job.status === "ready" && (
-            <>
-              <video
-                src={job.video_url}
-                poster={job.cover_url ?? undefined}
-                controls
-                playsInline
-                preload="none"
-                className="mx-auto max-h-[480px] rounded-lg bg-black"
-              />
-              <p className="whitespace-pre-line text-sm text-zinc-700">{job.caption}</p>
-            </>
-          )}
-        </div>
+        <JobCard key={`${job.id}-${job.status}`} job={job} actions={ACTIONS} />
       ))}
     </main>
   );

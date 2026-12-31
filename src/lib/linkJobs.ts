@@ -149,6 +149,12 @@ export async function saveLinkCaption(id: number, caption: string): Promise<bool
   return (res.rowCount ?? 0) > 0;
 }
 
+export async function isLinkJobAddedBy(id: number, name: string): Promise<boolean> {
+  await init();
+  const res = await pool.query(`SELECT 1 FROM link_jobs WHERE id = $1 AND added_by = $2`, [id, name]);
+  return (res.rowCount ?? 0) > 0;
+}
+
 export async function removeLinkJob(id: number): Promise<void> {
   await init();
   await pool.query(`UPDATE link_jobs SET status = 'removed' WHERE id = $1 AND status <> 'posting'`, [id]);
