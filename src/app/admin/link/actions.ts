@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
-import { addLinkJob, claimLinkJobForPosting, finishLinkJob, remakeLinkJob, removeLinkJob, parseLinkInput } from "@/lib/linkJobs";
+import { addLinkJob, claimLinkJobForPosting, finishLinkJob, remakeLinkJob, removeLinkJob, parseLinkInput, saveLinkCaption } from "@/lib/linkJobs";
 import { postReel } from "@/lib/reels";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
@@ -41,6 +41,15 @@ export async function remakeLinkAction(id: number, headlineRaw: string, caption:
   if (!(await remakeLinkJob(id, headline, caption.trim().slice(0, 2200) || null))) {
     return { ok: false, error: "This one is already posting or posted." };
   }
+  revalidatePath("/admin/link");
+  return { ok: true };
+}
+
+export async function saveCaptionAction(id: number, captionRaw: string): Promise<ActionResult> {
+  await requireAdmin();
+  const caption = captionRaw.trim().slice(0, 2200);
+  if (!caption) return { ok: false, error: "Add a caption first." };
+  if (!(await saveLinkCaption(id, caption))) return { ok: false, error: "This one is already posting or posted." };
   revalidatePath("/admin/link");
   return { ok: true };
 }

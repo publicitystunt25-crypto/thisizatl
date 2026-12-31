@@ -140,6 +140,15 @@ export async function remakeLinkJob(id: number, headline: string, caption: strin
   return (res.rowCount ?? 0) > 0;
 }
 
+export async function saveLinkCaption(id: number, caption: string): Promise<boolean> {
+  await init();
+  const res = await pool.query(
+    `UPDATE link_jobs SET caption = $2, updated_at = now() WHERE id = $1 AND status IN ('ready', 'failed')`,
+    [id, caption]
+  );
+  return (res.rowCount ?? 0) > 0;
+}
+
 export async function removeLinkJob(id: number): Promise<void> {
   await init();
   await pool.query(`UPDATE link_jobs SET status = 'removed' WHERE id = $1 AND status <> 'posting'`, [id]);

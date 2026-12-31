@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import type { LinkJob } from "@/lib/linkJobs";
-import { postLinkAction, remakeLinkAction, removeLinkAction } from "./actions";
+import { postLinkAction, remakeLinkAction, removeLinkAction, saveCaptionAction } from "./actions";
 
 const LABEL: Record<LinkJob["status"], string> = {
   queued: "Waiting for your PC…",
@@ -18,6 +18,7 @@ export default function JobCard({ job }: { job: LinkJob }) {
   const [caption, setCaption] = useState(job.caption ?? "");
   const [headline, setHeadline] = useState(job.headline ?? "");
   const [error, setError] = useState("");
+  const [saved, setSaved] = useState(job.caption ?? "");
   const [pending, start] = useTransition();
   const canPost = (job.status === "ready" || job.status === "failed") && !!job.video_url;
 
@@ -72,6 +73,20 @@ export default function JobCard({ job }: { job: LinkJob }) {
             onChange={(e) => setCaption(e.target.value)}
             className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-base"
           />
+          <button
+            type="button"
+            disabled={pending || !caption.trim() || caption === saved}
+            onClick={() =>
+              start(async () => {
+                const result = await saveCaptionAction(job.id, caption);
+                if (result.ok) setSaved(caption);
+                setError(result.ok ? "" : result.error);
+              })
+            }
+            className="rounded-full border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700 disabled:opacity-50"
+          >
+            {caption === saved ? "Caption saved" : "Save caption"}
+          </button>
         </>
       )}
       {error && <p className="text-sm text-red-700">{error}</p>}
