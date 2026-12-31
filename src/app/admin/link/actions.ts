@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
-import { addLinkJob, claimLinkJobForPosting, finishLinkJob, removeLinkJob } from "@/lib/linkJobs";
+import { addLinkJob, claimLinkJobForPosting, finishLinkJob, remakeLinkJob, removeLinkJob } from "@/lib/linkJobs";
 import { postReel } from "@/lib/reels";
 
 // Keep in step with HOSTS in scripts/link-worker.mjs.
@@ -44,6 +44,17 @@ export async function postLinkAction(id: number, captionRaw: string): Promise<Ac
       console.error("Link post failed:", err);
       return finishLinkJob(id, { error: err instanceof Error ? err.message : String(err) });
     });
+  revalidatePath("/admin/link");
+  return { ok: true };
+}
+
+export async function remakeLinkAction(id: number, headlineRaw: string, caption: string): Promise<ActionResult> {
+  await requireAdmin();
+  const headline = headlineRaw.replace(/\s+/g, " ").trim().slice(0, 60);
+  if (!headline) return { ok: false, error: "Type the words for the video first." };
+  if (!(await remakeLinkJob(id, headline, caption.trim().slice(0, 2200) || null))) {
+    return { ok: false, error: "This one is already posting or posted." };
+  }
   revalidatePath("/admin/link");
   return { ok: true };
 }

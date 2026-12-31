@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import type { LinkJob } from "@/lib/linkJobs";
-import { postLinkAction, removeLinkAction } from "./actions";
+import { postLinkAction, remakeLinkAction, removeLinkAction } from "./actions";
 
 const LABEL: Record<LinkJob["status"], string> = {
   queued: "Waiting for your PC…",
@@ -16,6 +16,7 @@ const LABEL: Record<LinkJob["status"], string> = {
 
 export default function JobCard({ job }: { job: LinkJob }) {
   const [caption, setCaption] = useState(job.caption ?? "");
+  const [headline, setHeadline] = useState(job.headline ?? "");
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
   const canPost = (job.status === "ready" || job.status === "failed") && !!job.video_url;
@@ -39,7 +40,31 @@ export default function JobCard({ job }: { job: LinkJob }) {
             preload="none"
             className="mx-auto max-h-[480px] rounded-lg bg-black"
           />
+          <label className="block text-sm font-medium text-zinc-700">
+            Words on the video
+            <input
+              maxLength={60}
+              value={headline}
+              onChange={(e) => setHeadline(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-base font-normal"
+            />
+          </label>
+          <button
+            type="button"
+            disabled={pending || !headline.trim() || headline.trim() === job.headline}
+            onClick={() =>
+              start(async () => {
+                const result = await remakeLinkAction(job.id, headline, caption);
+                if (!result.ok) setError(result.error);
+              })
+            }
+            className="rounded-full border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700 disabled:opacity-50"
+          >
+            Remake video with these words
+          </button>
+          <p className="text-sm font-medium text-zinc-700">Caption (type to change it)</p>
           <textarea
+            aria-label="Caption"
             rows={6}
             maxLength={2200}
             value={caption}

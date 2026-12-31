@@ -99,6 +99,18 @@ export async function finishLinkJob(id: number, result: { mediaId: string } | { 
   }
 }
 
+// Sends a finished video back to the PC with new words on it. The caption as it
+// stands is kept.
+export async function remakeLinkJob(id: number, headline: string, caption: string | null): Promise<boolean> {
+  await init();
+  const res = await pool.query(
+    `UPDATE link_jobs SET status = 'queued', custom_headline = $2, custom_caption = $3, error = NULL, updated_at = now()
+     WHERE id = $1 AND status IN ('ready', 'failed')`,
+    [id, headline, caption]
+  );
+  return (res.rowCount ?? 0) > 0;
+}
+
 export async function removeLinkJob(id: number): Promise<void> {
   await init();
   await pool.query(`UPDATE link_jobs SET status = 'removed' WHERE id = $1 AND status <> 'posting'`, [id]);
