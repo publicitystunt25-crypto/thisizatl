@@ -19,6 +19,7 @@ export default function JobCard({ job }: { job: LinkJob }) {
   const [headline, setHeadline] = useState(job.headline ?? "");
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(job.caption ?? "");
+  const [preview, setPreview] = useState(false);
   const [pending, start] = useTransition();
   const canPost = (job.status === "ready" || job.status === "failed") && !!job.video_url;
 
@@ -79,7 +80,10 @@ export default function JobCard({ job }: { job: LinkJob }) {
             onClick={() =>
               start(async () => {
                 const result = await saveCaptionAction(job.id, caption);
-                if (result.ok) setSaved(caption);
+                if (result.ok) {
+                  setSaved(caption);
+                  setPreview(true);
+                }
                 setError(result.ok ? "" : result.error);
               })
             }
@@ -87,6 +91,25 @@ export default function JobCard({ job }: { job: LinkJob }) {
           >
             {caption === saved ? "Caption saved" : "Save caption"}
           </button>
+          <button type="button" onClick={() => setPreview(!preview)} className="ml-3 text-sm font-medium text-brand">
+            {preview ? "Hide preview" : "Preview post"}
+          </button>
+          {preview && (
+            <div className="overflow-hidden rounded-xl border border-zinc-300 bg-white">
+              <p className="px-3 py-2 text-sm font-semibold text-ink">thisizatl</p>
+              <video
+                src={job.video_url!}
+                poster={job.cover_url ?? undefined}
+                controls
+                playsInline
+                preload="none"
+                className="max-h-[560px] w-full bg-black"
+              />
+              <p className="whitespace-pre-line break-words px-3 py-2 text-sm text-zinc-800">
+                <span className="font-semibold">thisizatl</span> {saved}
+              </p>
+            </div>
+          )}
         </>
       )}
       {error && <p className="text-sm text-red-700">{error}</p>}
