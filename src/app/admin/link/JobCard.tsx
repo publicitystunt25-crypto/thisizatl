@@ -24,6 +24,7 @@ export default function JobCard({ job }: { job: LinkJob }) {
   return (
     <div className="space-y-3 rounded-xl border border-zinc-200 bg-white p-4">
       <p className="font-medium text-ink">{LABEL[job.status]}</p>
+      {job.added_by && <p className="text-xs font-medium text-brand">Added by {job.added_by}</p>}
       {job.headline && <p className="text-sm font-semibold text-zinc-800">{job.headline}</p>}
       <a href={job.url} target="_blank" rel="noreferrer" className="block truncate text-xs text-zinc-500 underline">
         {job.url}

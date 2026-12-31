@@ -16,6 +16,7 @@ export interface LinkJob {
   video_public_id: string | null;
   cover_url: string | null;
   error: string | null;
+  added_by: string | null;
   created_at: string;
 }
 
@@ -40,7 +41,8 @@ function init() {
          created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
          updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
        );
-       CREATE TABLE IF NOT EXISTS link_worker (id INT PRIMARY KEY, seen_at TIMESTAMPTZ NOT NULL)`
+       CREATE TABLE IF NOT EXISTS link_worker (id INT PRIMARY KEY, seen_at TIMESTAMPTZ NOT NULL);
+       ALTER TABLE link_jobs ADD COLUMN IF NOT EXISTS added_by TEXT`
     )
     .catch((err) => {
       ready = null;
@@ -49,19 +51,46 @@ function init() {
   return ready;
 }
 
-export async function addLinkJob(url: string, caption: string | null, headline: string | null): Promise<void> {
-  await init();
-  await pool.query(`INSERT INTO link_jobs (url, custom_caption, custom_headline) VALUES ($1, $2, $3)`, [
+// Keep in step with HOSTS in scripts/link-worker.mjs.
+const HOSTS = ["instagram.com", "tiktok.com", "youtube.com", "youtu.be", "facebook.com", "fb.watch", "x.com", "twitter.com"];
+
+export function parseLinkInput(urlRaw: string, caption: string, headline: string) {
+  // Phones often share "some text https://..." so take the link out of it.
+  const url = urlRaw.match(/https:\/\/\S+/)?.[0];
+  let host = "";
+  try {
+    host = new URL(url ?? "").hostname.toLowerCase();
+  } catch {}
+  if (!url || !HOSTS.some((h) => host === h || host.endsWith(`.${h}`))) {
+    return { ok: false as const, error: "Paste an Instagram, TikTok, YouTube, Facebook or X link." };
+  }
+  return {
+    ok: true as const,
     url,
-    caption,
-    headline,
-  ]);
+    caption: caption.trim().slice(0, 2200) || null,
+    headline: headline.replace(/\s+/g, " ").trim().slice(0, 60) || null,
+  };
 }
 
-export async function listLinkJobs(): Promise<LinkJob[]> {
+export async function addLinkJob(
+  url: string,
+  caption: string | null,
+  headline: string | null,
+  addedBy: string | null = null
+): Promise<void> {
+  await init();
+  await pool.query(
+    `INSERT INTO link_jobs (url, custom_caption, custom_headline, added_by) VALUES ($1, $2, $3, $4)`,
+    [url, caption, headline, addedBy]
+  );
+}
+
+// With a name, only the links that person added.
+export async function listLinkJobs(addedBy: string | null = null): Promise<LinkJob[]> {
   await init();
   const res = await pool.query<LinkJob>(
-    `SELECT * FROM link_jobs WHERE status <> 'removed' ORDER BY id DESC LIMIT 30`
+    `SELECT * FROM link_jobs WHERE status <> 'removed' AND ($1::text IS NULL OR added_by = $1) ORDER BY id DESC LIMIT 30`,
+    [addedBy]
   );
   return res.rows;
 }

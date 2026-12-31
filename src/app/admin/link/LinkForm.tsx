@@ -6,7 +6,13 @@ import { addLinkAction } from "./actions";
 
 const input = "w-full rounded-lg border border-zinc-300 px-3 py-2 text-base focus:border-brand focus:outline-none";
 
-export default function LinkForm({ refresh }: { refresh: boolean }) {
+export default function LinkForm({
+  refresh,
+  add = addLinkAction,
+}: {
+  refresh: boolean;
+  add?: typeof addLinkAction;
+}) {
   const router = useRouter();
   const [url, setUrl] = useState("");
   const [custom, setCustom] = useState(false);
@@ -29,7 +35,7 @@ export default function LinkForm({ refresh }: { refresh: boolean }) {
         e.preventDefault();
         setError("");
         start(async () => {
-          const result = await addLinkAction(url, custom ? caption : "", custom ? headline : "");
+          const result = await add(url, custom ? caption : "", custom ? headline : "");
           if (!result.ok) return setError(result.error);
           setUrl("");
           setCaption("");
