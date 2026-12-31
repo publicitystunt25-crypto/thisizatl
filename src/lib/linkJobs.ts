@@ -1,0 +1,105 @@
+import { pool } from "./db";
+
+// "Paste a link" posts. The admin page adds a row; the helper on the owner's PC
+// (scripts/link-worker.mjs) downloads the video, brands it and marks it ready;
+// the server posts it to Instagram once the owner presses Post.
+export interface LinkJob {
+  id: number;
+  url: string;
+  custom_caption: string | null;
+  custom_headline: string | null;
+  status: "queued" | "working" | "ready" | "posting" | "posted" | "failed" | "removed";
+  headline: string | null;
+  caption: string | null;
+  note: string | null;
+  video_url: string | null;
+  video_public_id: string | null;
+  cover_url: string | null;
+  error: string | null;
+  created_at: string;
+}
+
+let ready: Promise<unknown> | null = null;
+function init() {
+  ready ??= pool
+    .query(
+      `CREATE TABLE IF NOT EXISTS link_jobs (
+         id SERIAL PRIMARY KEY,
+         url TEXT NOT NULL,
+         custom_caption TEXT,
+         custom_headline TEXT,
+         status TEXT NOT NULL DEFAULT 'queued',
+         headline TEXT,
+         caption TEXT,
+         note TEXT,
+         video_url TEXT,
+         video_public_id TEXT,
+         cover_url TEXT,
+         error TEXT,
+         ig_media_id TEXT,
+         created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+         updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+       );
+       CREATE TABLE IF NOT EXISTS link_worker (id INT PRIMARY KEY, seen_at TIMESTAMPTZ NOT NULL)`
+    )
+    .catch((err) => {
+      ready = null;
+      throw err;
+    });
+  return ready;
+}
+
+export async function addLinkJob(url: string, caption: string | null, headline: string | null): Promise<void> {
+  await init();
+  await pool.query(`INSERT INTO link_jobs (url, custom_caption, custom_headline) VALUES ($1, $2, $3)`, [
+    url,
+    caption,
+    headline,
+  ]);
+}
+
+export async function listLinkJobs(): Promise<LinkJob[]> {
+  await init();
+  const res = await pool.query<LinkJob>(
+    `SELECT * FROM link_jobs WHERE status <> 'removed' ORDER BY id DESC LIMIT 30`
+  );
+  return res.rows;
+}
+
+export async function isLinkWorkerOnline(): Promise<boolean> {
+  await init();
+  const res = await pool.query(`SELECT 1 FROM link_worker WHERE seen_at > now() - interval '2 minutes'`);
+  return (res.rowCount ?? 0) > 0;
+}
+
+// Only one caller gets the row, so a double tap can't post the same video twice.
+export async function claimLinkJobForPosting(id: number, caption: string): Promise<LinkJob | null> {
+  await init();
+  const res = await pool.query<LinkJob>(
+    `UPDATE link_jobs SET status = 'posting', caption = $2, error = NULL, updated_at = now()
+     WHERE id = $1 AND status IN ('ready', 'failed') AND video_url IS NOT NULL
+     RETURNING *`,
+    [id, caption]
+  );
+  return res.rows[0] ?? null;
+}
+
+export async function finishLinkJob(id: number, result: { mediaId: string } | { error: string }): Promise<void> {
+  await init();
+  if ("mediaId" in result) {
+    await pool.query(
+      `UPDATE link_jobs SET status = 'posted', ig_media_id = $2, updated_at = now() WHERE id = $1`,
+      [id, result.mediaId]
+    );
+  } else {
+    await pool.query(`UPDATE link_jobs SET status = 'failed', error = $2, updated_at = now() WHERE id = $1`, [
+      id,
+      result.error.slice(0, 1000),
+    ]);
+  }
+}
+
+export async function removeLinkJob(id: number): Promise<void> {
+  await init();
+  await pool.query(`UPDATE link_jobs SET status = 'removed' WHERE id = $1 AND status <> 'posting'`, [id]);
+}

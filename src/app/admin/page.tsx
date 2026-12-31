@@ -375,6 +375,12 @@ export default async function AdminDashboard() {
               IG Video Library
             </Link>
             <Link
+              href="/admin/link"
+              className="rounded-full bg-brand px-4 py-1.5 text-sm font-medium text-white"
+            >
+              Paste a link
+            </Link>
+            <Link
               href="/admin/clips"
               className="rounded-full border border-zinc-300 px-4 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50"
             >

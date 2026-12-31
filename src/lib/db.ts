@@ -7,7 +7,7 @@ import { cache } from "react";
 // quickly, keeps a single app instance from eating a big share of that
 // budget, especially with an old instance briefly overlapping a new one
 // during a Render deploy.
-const pool = new Pool({
+export const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: { rejectUnauthorized: false },
   max: 5,
